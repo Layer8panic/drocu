@@ -213,10 +213,10 @@ function RouteCard({ r, active, onClick, profile, weather, wins }: { r: NavRoute
         <span>{profile === 'ev' ? `≈ ${m.energyKwh.toFixed(1)} kWh` : `≈ ${m.fuelL.toFixed(1).replace('.', ',')} L`}</span>
         <span>≈ {m.costEur.toFixed(2).replace('.', ',')} €</span>
         <span>{m.maneuvers} svolte</span>
-        {m.curves > 0 && <span>{m.curves} curve strette</span>}
+        {m.curves > 0 && <span>{m.curves === 1 ? '1 curva stretta' : `${m.curves} curve strette`}</span>}
         <span>{Math.round(m.majorShare * 100)}% strade principali</span>
       </div>
-      <div className={`mt-1 text-[13px] font-medium ${delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
+      <div className={`mt-1 text-[13px] font-medium ${!r.trafficSources.length ? 'text-fg-dim' : delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
         {r.trafficDelayS > 60 ? `+${formatDuration(r.trafficDelayS)} di traffico` : r.trafficSources.length ? 'Traffico scorrevole' : 'Traffico non disponibile'}
       </div>
       {weather && (
