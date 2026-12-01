@@ -86,7 +86,7 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
         iconSize: [32, 32],
         iconAnchor: [16, 16],
       });
-      L.marker([a.coordinates.lat, a.coordinates.lng], { icon })
+      L.marker([a.coordinates.lat, a.coordinates.lng], { icon, title: CATEGORY_LABEL[a.category], alt: CATEGORY_LABEL[a.category] })
         .bindPopup(
           `<b>${CATEGORY_LABEL[a.category]}</b><br/>${sourcesLabel(a.sources)}<br/>Affidabilità ${a.confidenceScore}%` +
             (a.speedLimitKmh ? `<br/>Limite ${a.speedLimitKmh.car} km/h` : '') +
@@ -123,7 +123,10 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
     else vehicleMarker.current.setLatLng([vehicle.lat, vehicle.lng]).setIcon(icon);
     if (follow) {
       const zoom = navigating ? (speedKmh > 100 ? 15 : speedKmh > 60 ? 16 : 17) : Math.max(m.getZoom(), 15);
-      m.setView([vehicle.lat, vehicle.lng], zoom, { animate: true, duration: 0.4, easeLinearity: 1 } as L.ZoomPanOptions);
+      // in navigazione l'auto sta nel terzo basso dello schermo: si vede più strada davanti
+      const shift = navigating ? m.getSize().y * 0.22 : 0;
+      const center = m.unproject(m.project([vehicle.lat, vehicle.lng], zoom).subtract([0, shift]), zoom);
+      m.setView(center, zoom, { animate: true, duration: 0.4, easeLinearity: 1 } as L.ZoomPanOptions);
     }
   }, [vehicle?.lat, vehicle?.lng, headingDeg, follow, navigating]); // eslint-disable-line react-hooks/exhaustive-deps
 

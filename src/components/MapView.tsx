@@ -146,6 +146,7 @@ export default function MapView(props: Props) {
       for (const a of activeRoute?.alerts ?? []) {
         const el = document.createElement('div');
         el.className = `alert-marker${a.sources.length > 1 ? ' multi' : ''}`;
+        el.setAttribute('aria-label', CATEGORY_LABEL[a.category]);
         el.style.color = ALERT_TONE[a.category];
         el.innerHTML = alertSvg(a.category, 18);
         el.title = `${CATEGORY_LABEL[a.category]} · ${sourcesLabel(a.sources)} · ${a.confidenceScore}%`;
