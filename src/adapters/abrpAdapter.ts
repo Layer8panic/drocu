@@ -46,7 +46,7 @@ export const abrpModel: NavigationDataAdapter = {
         /* rete o rate-limit: si passa al modello */
       }
     }
-    if (!chargers.length) {
+    if (!chargers.length && (route.isDemo || ctx.settings.showSimulated)) {
       for (let d = 35_000 + rnd() * 10_000; d < route.distanceM; d += 40_000 + rnd() * 20_000) {
         const i = route.cumulative.findIndex((c) => c >= d);
         if (i < 0) break;

@@ -84,7 +84,7 @@ export async function collectAlertsForRoute(
     ROUTE_ALERT_ADAPTERS.filter((a) => a.isAvailable(s) && a.fetchRouteAlerts).map(async (a) => {
       try {
         const list = await a.fetchRouteAlerts!(route, ctx);
-        if (list.length || a.id !== 'osm') setStatus(status, a.id, { state: 'model', count: list.length });
+        if (list.length) setStatus(status, a.id, { state: 'model', count: list.length });
         return list;
       } catch (e) {
         setStatus(status, a.id, { state: 'error', message: errMsg(e) });

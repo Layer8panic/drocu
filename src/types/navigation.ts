@@ -200,6 +200,8 @@ export interface AppSettings {
   alertPenaltyS: number;
   evBatteryKwh: number;
   evStartSocPct: number;
+  /** Dati modello (Waze, Coyote…) anche sui percorsi reali. Default: solo nel demo */
+  showSimulated: boolean;
 }
 
 export type NavMode = 'idle' | 'gps' | 'sim';

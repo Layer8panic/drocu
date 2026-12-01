@@ -162,7 +162,9 @@ function modelAdapter(id: ModelSource & SourceId, extra: Partial<NavigationDataA
     id,
     isAvailable: (s) => s.enabledSources[id],
     isLive: () => false,
-    async fetchRouteAlerts(route) {
+    async fetchRouteAlerts(route, ctx) {
+      // sui percorsi reali i dati simulati restano spenti, salvo scelta esplicita
+      if (!route.isDemo && !ctx.settings.showSimulated) return [];
       return observe(id, route);
     },
     ...extra,
@@ -183,7 +185,8 @@ export const coyoteModel = modelAdapter('coyote');
 export const radarbotModel = modelAdapter('radarbot');
 export const scdbModel = modelAdapter('scdb');
 export const appleModel = modelAdapter('apple', {
-  async enrichRoute(route) {
+  async enrichRoute(route, ctx) {
+    if (!route.isDemo && !ctx.settings.showSimulated) return {};
     // Apple: dettaglio corsie dove il motore di routing non le fornisce
     const steps = route.steps.map((s) => {
       if (s.lanes || !(s.type === 'off ramp' || s.type === 'fork' || s.type === 'on ramp')) return s;
@@ -199,7 +202,8 @@ export const appleModel = modelAdapter('apple', {
   },
 });
 export const googleModel = modelAdapter('google', {
-  async enrichRoute(route) {
+  async enrichRoute(route, ctx) {
+    if (!route.isDemo && !ctx.settings.showSimulated) return {};
     if (route.trafficSources.includes('tomtom')) return {}; // c'è già traffico reale
     return { trafficDelayS: googleTrafficDelay(route), trafficSources: ['google'] };
   },

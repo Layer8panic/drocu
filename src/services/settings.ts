@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alertPenaltyS: 30,
   evBatteryKwh: 64,
   evStartSocPct: 90,
+  showSimulated: false,
 };
 
 export function loadSettings(): AppSettings {

@@ -69,6 +69,13 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
 
         <section className="mb-6">
           <div className="label mb-2">Sorgenti</div>
+          <label className="mb-3 flex items-start gap-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+            <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={settings.showSimulated} onChange={(e) => update({ showSimulated: e.target.checked })} />
+            <span>
+              <b>Dati simulati anche su strada.</b> Waze, Google, Apple, Radarbot, Coyote e Sygic non danno accesso ai loro dati da un sito web.
+              Spento (consigliato): su strada vedi solo dati veri; i simulati restano nel percorso demo.
+            </span>
+          </label>
           <ul className="space-y-2">
             {SOURCE_ORDER.map((id) => {
               const info = SOURCES[id];
