@@ -84,7 +84,7 @@ function SearchScreen({
   const recents = q.trim().length < 3 ? loadRecents() : [];
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-ink-900/[0.97] backdrop-blur-xl" style={{ paddingTop: 'calc(var(--safe-top) + 10px)' }}>
+    <div className="pointer-events-auto fixed inset-0 z-40 flex flex-col bg-ink-900/[0.97] backdrop-blur-xl" style={{ paddingTop: 'calc(var(--safe-top) + 10px)' }}>
       <div className="flex items-center gap-2 px-3">
         <button className="icon-btn shrink-0" onClick={onClose} aria-label="Indietro">
           <ArrowLeft size={22} aria-hidden="true" />

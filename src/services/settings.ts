@@ -30,7 +30,12 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const s = JSON.parse(raw) as Partial<AppSettings>;
+    const s = JSON.parse(raw) as Partial<AppSettings> & { uiVersion?: number };
+    // interfaccia v2 sempre scura: chi aveva "auto" passa a mappa scura una volta sola
+    if ((s.uiVersion ?? 1) < 2) {
+      if (s.theme === 'auto') s.theme = 'night';
+      s.uiVersion = 2;
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...s,
@@ -44,7 +49,7 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(s: AppSettings) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ ...s, uiVersion: 2 }));
   } catch {
     /* modalità privata o storage pieno */
   }
