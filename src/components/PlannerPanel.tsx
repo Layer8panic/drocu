@@ -199,12 +199,15 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
   const [dest, setDest] = useState<Suggestion | null>(null);
   const [searching, setSearching] = useState<'dest' | 'origin' | null>(null);
   const [msg, setMsg] = useState('');
+  const [locating, setLocating] = useState(false);
 
   const go = async (to: Suggestion, from: Suggestion | null = origin) => {
     setMsg('');
     let start: LatLng | null = from?.coordinates ?? null;
     if (!start) {
+      setLocating(true);
       start = await nav.currentPosition();
+      setLocating(false);
       if (!start) {
         setMsg('Posizione non disponibile. Consenti la posizione a Safari oppure scegli una partenza.');
         return;
@@ -235,7 +238,15 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
           </button>
         </div>
       )}
-      {msg && <div className="glass pointer-events-auto mt-2 p-3 text-[14px] text-bad">{msg}</div>}
+      {locating && <div className="glass pointer-events-auto mt-2 animate-pulse p-3 text-[14px] text-fg-muted">Cerco la tua posizione…</div>}
+      {msg && (
+        <div className="glass pointer-events-auto mt-2 p-3">
+          <div className="text-[14px] text-warn">{msg}</div>
+          <button className="btn-ghost mt-2 w-full" onClick={() => setSearching('origin')}>
+            Scegli da dove parti
+          </button>
+        </div>
+      )}
 
       {/* foglio percorsi in basso */}
       {hasRoutes && (

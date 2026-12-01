@@ -67,6 +67,7 @@ export async function suggest(query: string, near: { lat: number; lng: number } 
   const bias = near ? `&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}` : '&lat=42.5&lon=12.5';
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7${bias}`;
   const data = await fetchJson<{ features: PhotonFeature[] }>(url, { source: 'nominatim', signal, timeoutMs: 6000, cacheTtlMs: 3600_000 });
+  const seen = new Set<string>();
   return data.features.map((f) => {
     const p = f.properties;
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -76,5 +77,11 @@ export async function suggest(query: string, near: { lat: number; lng: number } 
       .join(', ');
     const [lng, lat] = f.geometry.coordinates;
     return { title, subtitle, label: subtitle ? `${title}, ${subtitle}` : title, coordinates: { lat, lng } };
+  }).filter((s) => {
+    // Photon restituisce spesso lo stesso luogo più volte (nodo, via, area)
+    const k = `${s.title}|${s.subtitle.replace(/\d{5},?\s*/, '')}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
   });
 }
