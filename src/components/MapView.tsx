@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type StyleSpecification, type GeoJSONSource } from 'maplibre-gl';
 import type { LatLng, NavRoute } from '../types/navigation';
 import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
@@ -57,11 +57,14 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
   const handlers = useRef({ onSelectRoute, onUserPan });
   handlers.current = { onSelectRoute, onUserPan };
   const pending = useRef<() => void>(() => {});
+  const [mapError, setMapError] = useState('');
 
   // creazione mappa
   useEffect(() => {
     if (!box.current) return;
-    const m = new maplibregl.Map({
+    let m: maplibregl.Map;
+    try {
+      m = new maplibregl.Map({
       container: box.current,
       style: rasterStyle(night),
       center: [11.25, 43.78],
@@ -69,7 +72,12 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
       attributionControl: { compact: true },
       dragRotate: true,
       pitchWithRotate: true,
-    });
+      });
+    } catch (e) {
+      // Senza WebGL (risparmio energetico, browser vecchi) l'app resta usabile senza mappa
+      setMapError(e instanceof Error ? e.message : 'WebGL non disponibile');
+      return;
+    }
     map.current = m;
     const addLayers = () => {
       if (m.getSource('routes')) return;
@@ -208,5 +216,14 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
     }
   }, [vehicle]);
 
-  return <div ref={box} className="absolute inset-0" />;
+  return (
+    <>
+      <div ref={box} className="absolute inset-0" />
+      {mapError && (
+        <div className="absolute inset-0 flex items-end justify-center bg-slate-900 p-6 pb-40 text-center text-sm text-slate-300">
+          Mappa non disponibile su questo dispositivo (WebGL disattivato). Navigazione, limiti, avvisi e voce funzionano lo stesso.
+        </div>
+      )}
+    </>
+  );
 }
