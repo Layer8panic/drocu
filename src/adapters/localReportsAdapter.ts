@@ -79,3 +79,42 @@ export const localReportsAdapter: NavigationDataAdapter = {
     return loadReports();
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Avvisi che hai detto "non c'è più": nascosti su questo telefono      */
+/* ------------------------------------------------------------------ */
+
+const HIDDEN_KEY = 'drocu.hidden.v1';
+type HiddenMap = Record<string, number>;
+
+function loadHidden(): HiddenMap {
+  try {
+    const m = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '{}') as HiddenMap;
+    const now = Date.now();
+    for (const k of Object.keys(m)) if (m[k] < now) delete m[k];
+    return m;
+  } catch {
+    return {};
+  }
+}
+
+/** Le postazioni fisse restano nascoste 30 giorni, le temporanee 12 ore. */
+export function hideAlert(id: string, category: AlertCategory) {
+  const fixed = category === 'fixed_camera' || category === 'red_light_camera' || category === 'tutor_start' || category === 'tutor_end' || category === 'ztl';
+  const m = loadHidden();
+  m[id] = Date.now() + (fixed ? 30 * 24 : 12) * 3600_000;
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(m));
+  } catch {
+    /* niente storage */
+  }
+}
+
+export function isHidden(id: string): boolean {
+  return id in loadHidden();
+}
+
+export function filterHidden<T extends { id: string }>(list: T[]): T[] {
+  const m = loadHidden();
+  return list.filter((a) => !(a.id in m));
+}

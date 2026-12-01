@@ -95,12 +95,16 @@ export interface SpeechItem {
 }
 
 /** Voci italiane installate sul telefono (su iPhone: Impostazioni > Accessibilità > Contenuto letto > Voci). */
+/** Tutte le voci installate: prima le italiane (Premium, poi Migliorate), poi le altre lingue. */
 export function italianVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const all = window.speechSynthesis.getVoices();
-  const it = all.filter((v) => v.lang?.toLowerCase().startsWith('it'));
-  const score = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name) ? 0 : /enhanced|migliorat/i.test(v.name) ? 1 : 2);
-  return it.sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+  const score = (v: SpeechSynthesisVoice) =>
+    (v.lang?.toLowerCase().startsWith('it') ? 0 : 10) + (/premium/i.test(v.name) ? 0 : /enhanced|migliorat/i.test(v.name) ? 1 : 2);
+  const seen = new Set<string>();
+  return all
+    .filter((v) => (seen.has(v.voiceURI) ? false : (seen.add(v.voiceURI), true)))
+    .sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
 }
 
 export function previewVoice(uri: string, rate: number) {

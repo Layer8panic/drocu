@@ -314,3 +314,66 @@ out center tags 80;`;
     })
     .filter((x): x is { coordinates: LatLng; name: string } => !!x);
 }
+
+/* ------------------------------------------------------------------ */
+/* Guida libera: dati attorno a te, senza percorso                      */
+/* ------------------------------------------------------------------ */
+
+export interface LimitSegment {
+  a: LatLng;
+  b: LatLng;
+  limit: SpeedLimitByVehicle;
+  roadClass: RoadClass;
+  oneway: boolean;
+  name?: string;
+}
+
+export interface AroundData {
+  center: LatLng;
+  fetchedAt: number;
+  alerts: RoadAlert[];
+  segments: LimitSegment[];
+}
+
+/** Autovelox, Tutor, T-Red, varchi e limiti nel raggio indicato (una richiesta sola). */
+export async function fetchAround(center: LatLng, radiusM: number, ctx: AdapterContext): Promise<AroundData> {
+  const c = `${center.lat.toFixed(5)},${center.lng.toFixed(5)}`;
+  const q = `[out:json][timeout:20];
+(
+  node["highway"="speed_camera"](around:${radiusM},${c});
+  node["enforcement"](around:${radiusM},${c});
+  node["man_made"="surveillance"]["surveillance:type"~"ALPR",i](around:${radiusM},${c});
+  relation["type"="enforcement"](around:${radiusM},${c});
+)->.cams;
+.cams out body;
+.cams >;
+out skel qt;
+way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|tertiary|unclassified|residential|living_street)$"](around:${Math.min(radiusM, 1500)},${c});
+out tags geom;`;
+  const data = await overpass(q, ctx);
+  const alerts = alertsFromElements(data.elements.filter((e) => e.type !== 'way'));
+  const segments: LimitSegment[] = [];
+  for (const w of data.elements) {
+    if (w.type !== 'way' || !w.geometry || !w.tags) continue;
+    const hw = w.tags.highway;
+    let car = parseMaxspeed(w.tags.maxspeed);
+    // senza maxspeed: limite generale per tipo di strada (urbana se residenziale)
+    const implicitClass: RoadClass =
+      hw.startsWith('motorway') ? 'motorway' : hw.startsWith('trunk') ? 'trunk' : hw === 'residential' || hw === 'living_street' ? 'urban' : hw.startsWith('primary') ? 'primary' : 'secondary';
+    if (!car) car = hw === 'living_street' ? 10 : DEFAULT_LIMITS[implicitClass].car;
+    const roadClass = roadClassOf(hw, car);
+    const limit: SpeedLimitByVehicle = { car, truck: parseMaxspeed(w.tags['maxspeed:hgv']) ?? Math.min(car, DEFAULT_LIMITS[roadClass].truck ?? car) };
+    const oneway = w.tags.oneway === 'yes' || hw === 'motorway';
+    for (let i = 0; i < w.geometry.length - 1; i++) {
+      segments.push({
+        a: { lat: w.geometry[i].lat, lng: w.geometry[i].lon },
+        b: { lat: w.geometry[i + 1].lat, lng: w.geometry[i + 1].lon },
+        limit,
+        roadClass,
+        oneway,
+        name: w.tags.name ?? w.tags.ref,
+      });
+    }
+  }
+  return { center, fetchedAt: Date.now(), alerts, segments };
+}

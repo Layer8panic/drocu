@@ -213,6 +213,7 @@ export interface AppSettings {
   newDriver: boolean;
   /** limiti ridotti con pioggia (art. 142 CdS): 110 autostrada, 90 extraurbane principali */
   rainLimits: boolean;
+  routeGoal: 'fast' | 'short' | 'eco' | 'easy' | 'safe' | 'smooth';
 }
 
 export type NavMode = 'idle' | 'gps' | 'sim';

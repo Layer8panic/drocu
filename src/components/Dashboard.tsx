@@ -121,7 +121,7 @@ export function ManeuverCard({ step, distanceM }: { step: RouteStep; distanceM: 
   );
 }
 
-export function AlertBanner({ alert, distanceM, profile, more }: { alert: RouteAlert; distanceM: number; profile: VehicleProfile; more: number }) {
+export function AlertBanner({ alert, distanceM, profile, more, onDismiss }: { alert: RouteAlert; distanceM: number; profile: VehicleProfile; more: number; onDismiss?: () => void }) {
   const lim = limitFor(alert.speedLimitKmh, profile);
   const tone = ALERT_TONE[alert.category];
   const near = distanceM < 400;
@@ -144,8 +144,15 @@ export function AlertBanner({ alert, distanceM, profile, more }: { alert: RouteA
           <span>affidabilità {alert.confidenceScore}%</span>
           {more > 0 && <span>+{more} dopo</span>}
         </div>
-        <div className="mt-1.5">
-          <SourceBadges sources={alert.sources} />
+        <div className="mt-1.5 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SourceBadges sources={alert.sources} />
+          </div>
+          {onDismiss && (
+            <button className="chip shrink-0 bg-white/[0.08] !px-2.5 !py-1 text-fg-muted active:bg-bad active:text-white" onClick={onDismiss} aria-label={`Non c'è più: ${CATEGORY_LABEL[alert.category]}`}>
+              Non c’è
+            </button>
+          )}
         </div>
       </div>
     </div>

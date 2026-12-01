@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AlertCategory, AppSettings, GeoPosition, LatLng, NavMode, NavRoute, RouteAlert, RouteStep, SimState, SnapResult, TutorSession,
+  AlertCategory, AppSettings, RoadAlert, GeoPosition, LatLng, NavMode, NavRoute, RouteAlert, RouteStep, SimState, SnapResult, TutorSession,
 } from '../types/navigation';
 import {
-  AnnouncementPlanner, TutorTracker, alertsAhead, findTutorSections, projectAlertsOnRoute, speedLimitAt,
+  AnnouncementPlanner, TutorTracker, alertsAhead, findTutorSections, limitFor, projectAlertsOnRoute, speedLimitAt,
 } from '../engine/alertEngine';
 import { bearing, haversine, pointAlong, snapToRoute } from '../engine/geoMath';
 import { planRoutes, loadSpeedLimits, refreshAllAlerts, refreshRouteAlerts, type StatusMap } from '../adapters';
-import { addReport, removeReport } from '../adapters/localReportsAdapter';
+import { addReport, filterHidden, hideAlert, removeReport } from '../adapters/localReportsAdapter';
 import { computePaceNotes, speechFor, type PaceNote } from '../engine/paceNotes';
 import { DEMO_END, DEMO_START } from '../data/demoRoute';
 import { OverspeedAlarm, SpeechQueue, alertSpeech, beep, unlockAudio } from '../services/speechAndAudio';
 import { ScreenWakeLock } from '../services/wakeLock';
 import { routeWeather, type WeatherPoint } from '../services/weather';
 import { computeInsights, findCurves, type Insight } from '../engine/insights';
-import { fetchServiceAreas } from '../adapters/overpassAdapter';
+import { fetchAround, fetchServiceAreas, type AroundData } from '../adapters/overpassAdapter';
+import { alertsAhead as freeAlertsAhead, matchRoad, type AheadAlert, type FreeTutor } from '../engine/freeDrive';
+import { loadReports } from '../adapters/localReportsAdapter';
 
 export interface NavView {
   position: GeoPosition | null;
@@ -43,6 +45,23 @@ const EMPTY_VIEW: NavView = {
   position: null, snapped: null, alongM: 0, speedKmh: 0, limitKmh: null, overspeed: false, nextStep: null,
   distToStepM: 0, upcoming: [], tutor: null, remainingM: 0, remainingS: 0, etaMs: 0, arrived: false, offRoute: false, insights: [], paceNote: null, askReport: null, rainNow: false,
 };
+
+export interface FreeView {
+  active: boolean;
+  speedKmh: number;
+  limitKmh: number | null;
+  overspeed: boolean;
+  roadName?: string;
+  ahead: AheadAlert[];
+  tutor: { averageKmh: number; limitKmh: number; remainingM: number | null; overLimit: boolean } | null;
+  loading: boolean;
+  ask: RoadAlert | null;
+}
+
+const FREE_IDLE: FreeView = { active: false, speedKmh: 0, limitKmh: null, overspeed: false, ahead: [], tutor: null, loading: false, ask: null };
+
+/** Segnalazioni temporanee: dopo averle passate si chiede se ci sono ancora. */
+const ASK_CATEGORIES = new Set(['mobile_camera', 'police_check', 'accident', 'hazard', 'roadwork', 'congestion']);
 
 export type GpsState = 'off' | 'searching' | 'ok' | 'lost' | 'denied' | 'unavailable' | 'unsupported';
 
@@ -85,6 +104,16 @@ export function useNavigationSession(settings: AppSettings) {
   const [wakeActive, setWakeActive] = useState(false);
   const [weather, setWeather] = useState<WeatherPoint[]>([]);
   const [parked, setParked] = useState<ParkedCar | null>(loadParked);
+  const [free, setFree] = useState<FreeView>(FREE_IDLE);
+  const [compass, setCompass] = useState<number | null>(null);
+  const around = useRef<AroundData | null>(null);
+  const aroundLoading = useRef(false);
+  const freeSaid = useRef(new Set<string>());
+  const odo = useRef(0);
+  const freeTutor = useRef<FreeTutor | null>(null);
+  const freeActive = useRef(false);
+  const freeNear = useRef(new Map<string, RoadAlert>());
+  const stillSince = useRef<number | null>(null);
 
   const activeRoute = useMemo(() => routes.find((r) => r.id === activeId) ?? null, [routes, activeId]);
 
@@ -408,7 +437,11 @@ export function useNavigationSession(settings: AppSettings) {
       // segnalazione tua appena superata: chiedi se c'è ancora
       const askReport =
         route.alerts.find(
-          (a) => a.sources.includes('user') && !askedReports.current.has(a.id) && along - a.distanceAlongM > 40 && along - a.distanceAlongM < 400,
+          (a) =>
+            (a.sources.includes('user') || ASK_CATEGORIES.has(a.category)) &&
+            !askedReports.current.has(a.id) &&
+            along - a.distanceAlongM > 40 &&
+            along - a.distanceAlongM < 400,
         ) ?? null;
 
       const wx = weatherRef.current;
@@ -472,6 +505,136 @@ export function useNavigationSession(settings: AppSettings) {
   );
 
   /* ------------------------------------------------------------------ */
+  /* Guida libera (senza destinazione)                                   */
+  /* ------------------------------------------------------------------ */
+
+  const processFree = useCallback((pos: GeoPosition, prev: GeoPosition | null) => {
+    const s = settingsRef.current;
+    if (prev && pos.accuracyM < 50) odo.current += haversine(prev, pos);
+
+    // si attiva da solo quando ti muovi, si spegne dopo 5 minuti fermo
+    if (pos.speedKmh > 8) {
+      freeActive.current = true;
+      stillSince.current = null;
+    } else if (freeActive.current) {
+      stillSince.current = stillSince.current ?? Date.now();
+      if (Date.now() - stillSince.current > 5 * 60_000) freeActive.current = false;
+    }
+    if (!freeActive.current) {
+      setFree((f) => (f.active ? FREE_IDLE : f));
+      return;
+    }
+
+    // dati attorno a te: si ricaricano ogni 1,2 km o ogni 2 minuti (segnalazioni sempre fresche)
+    const a = around.current;
+    if (!aroundLoading.current && (!a || haversine(a.center, pos) > 1200 || Date.now() - a.fetchedAt > 120_000)) {
+      aroundLoading.current = true;
+      setFree((f) => ({ ...f, loading: !a }));
+      fetchAround({ lat: pos.lat, lng: pos.lng }, 4000, { settings: s })
+        .then((d) => {
+          around.current = d;
+          setStatus((st) => ({ ...st, osm: { id: 'osm', state: 'live', count: d.alerts.length, message: 'Dati attorno a te aggiornati' } }));
+        })
+        .catch(() => setStatus((st) => ({ ...st, osm: { id: 'osm', state: 'error', message: 'OpenStreetMap non raggiungibile, riprovo' } })))
+        .finally(() => {
+          aroundLoading.current = false;
+        });
+    }
+    const data = around.current;
+    const heading = pos.headingDeg;
+    const match = data ? matchRoad(pos, heading, data.segments, s.profile) : { limitKmh: null };
+    let limit = match.limitKmh;
+    if (limit !== null && s.newDriver && s.profile !== 'truck') {
+      limit = Math.min(limit, match.roadClass === 'motorway' ? 100 : match.roadClass === 'trunk' ? 90 : limit);
+    }
+    const overspeed = alarm.current.check(pos.speedKmh, limit, s.speedToleranceKmh, s.muted);
+    const all = filterHidden([...(data?.alerts ?? []), ...loadReports()]);
+    const ahead = freeAlertsAhead(pos, heading, all);
+    // ricorda gli avvisi visti davanti: quando li hai superati, chiedi se c'erano ancora
+    for (const x of ahead) if (x.distanceM < 120) freeNear.current.set(x.alert.id, x.alert);
+    let ask: RoadAlert | null = null;
+    for (const [id, al] of freeNear.current) {
+      if (askedReports.current.has(id)) {
+        freeNear.current.delete(id);
+        continue;
+      }
+      const d = haversine(pos, al.coordinates);
+      if (d > 60 && !ahead.some((x) => x.alert.id === id) && (al.sources.includes('user') || ASK_CATEGORIES.has(al.category))) {
+        ask = al;
+        break;
+      }
+      if (d > 2000) freeNear.current.delete(id);
+    }
+
+    // annunci a 800 / 400 / 150 m, una volta per soglia
+    for (const { alert, distanceM } of ahead) {
+      const reached = [...s.announceDistancesM].sort((x, y) => x - y).find((t) => distanceM <= t);
+      if (reached === undefined) continue;
+      const key = `${alert.id}:${reached}`;
+      if (freeSaid.current.has(key)) continue;
+      for (const t of s.announceDistancesM) if (t >= reached) freeSaid.current.add(`${alert.id}:${t}`);
+      if (!s.muted) beep('alert', 0.18);
+      speech.current!.say(alertSpeech({ ...alert, distanceAlongM: 0, offsetM: 0 }, distanceM, s.profile));
+    }
+
+    // Tutor senza percorso: parte al portale d'ingresso, misura con l'odometro GPS
+    const start = ahead.find((x) => x.alert.category === 'tutor_start' && x.distanceM < 35);
+    if (start && !freeTutor.current) {
+      const end = all.find((x) => x.category === 'tutor_end' && x.tutorSectionId && x.tutorSectionId === start.alert.tutorSectionId);
+      freeTutor.current = {
+        sectionId: start.alert.tutorSectionId ?? start.alert.id,
+        startTime: Date.now(),
+        startOdo: odo.current,
+        limitKmh: limitFor(start.alert.speedLimitKmh, s.profile) ?? limit ?? 130,
+        end: end?.coordinates,
+      };
+      speech.current!.say({ key: `ftutor-${start.alert.id}`, text: `Sei nel tratto Tutor. Limite ${freeTutor.current.limitKmh}`, priority: 8 });
+    }
+    let tutor: FreeView['tutor'] = null;
+    const ft = freeTutor.current;
+    if (ft) {
+      const traveled = odo.current - ft.startOdo;
+      const elapsed = (Date.now() - ft.startTime) / 1000;
+      const remainingM = ft.end ? haversine(pos, ft.end) : null;
+      if ((remainingM !== null && remainingM < 40) || traveled > 40_000) {
+        freeTutor.current = null;
+        speech.current!.say({ key: `ftutor-end-${ft.sectionId}`, text: 'Fine del tratto Tutor', priority: 5 });
+      } else {
+        const averageKmh = elapsed > 3 ? (traveled / elapsed) * 3.6 : 0;
+        tutor = { averageKmh, limitKmh: ft.limitKmh, remainingM, overLimit: averageKmh > ft.limitKmh };
+      }
+    }
+
+    setFree({ active: true, speedKmh: pos.speedKmh, limitKmh: limit, overspeed, roadName: match.roadName, ahead, tutor, loading: !data, ask });
+  }, []);
+
+  const stopFree = useCallback(() => {
+    freeActive.current = false;
+    stillSince.current = null;
+    setFree(FREE_IDLE);
+  }, []);
+
+  /** Bussola dell'iPhone: orienta la freccia anche da fermo. Va chiesta dopo un tocco. */
+  const enableCompass = useCallback(async () => {
+    type DOE = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<'granted' | 'denied'> };
+    const D = (window as unknown as { DeviceOrientationEvent?: DOE }).DeviceOrientationEvent;
+    if (!D) return;
+    try {
+      if (D.requestPermission && (await D.requestPermission()) !== 'granted') return;
+    } catch {
+      return;
+    }
+    let last = 0;
+    window.addEventListener('deviceorientation', (e) => {
+      const ev = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
+      const h = ev.webkitCompassHeading ?? (ev.absolute && ev.alpha !== null ? (360 - ev.alpha) % 360 : null);
+      if (h === null || h === undefined || Date.now() - last < 250) return;
+      last = Date.now();
+      setCompass(Math.round(h));
+    });
+  }, []);
+
+  /* ------------------------------------------------------------------ */
   /* GPS reale                                                           */
   /* ------------------------------------------------------------------ */
 
@@ -514,6 +677,7 @@ export function useNavigationSession(settings: AppSettings) {
           setGps('ok');
           setGpsMessage(`Precisione ±${Math.round(p.coords.accuracy)} m`);
           if (navigate && modeRef.current === 'gps') process(pos, Date.now(), false);
+          else if (modeRef.current === 'idle') processFree(pos, prev);
         },
         (err) => {
           if (err.code === err.PERMISSION_DENIED) {
@@ -538,7 +702,7 @@ export function useNavigationSession(settings: AppSettings) {
         }
       }, 3000);
     },
-    [process, stopGps],
+    [process, processFree, stopGps],
   );
 
   /* ------------------------------------------------------------------ */
@@ -674,13 +838,27 @@ export function useNavigationSession(settings: AppSettings) {
     setRoutes((list) => list.map((x) => ({ ...x, alerts: x.alerts.filter((a) => a.id !== id) })));
   }, []);
 
-  const answerAsk = useCallback(
-    (id: string, stillThere: boolean) => {
-      askedReports.current.add(id);
-      if (!stillThere) removeMyReport(id);
-      setView((v) => ({ ...v, askReport: null }));
+  /** "Non c'è più": le tue si cancellano, quelle delle altre fonti si nascondono su questo telefono. */
+  const dismissAlert = useCallback(
+    (a: Pick<RouteAlert, 'id' | 'category' | 'sources'>) => {
+      if (a.sources.includes('user')) removeMyReport(a.id);
+      else hideAlert(a.id, a.category);
+      askedReports.current.add(a.id);
+      setRoutes((list) => list.map((x) => ({ ...x, alerts: x.alerts.filter((y) => y.id !== a.id) })));
+      setView((v) => ({ ...v, askReport: null, upcoming: v.upcoming.filter((y) => y.id !== a.id) }));
+      setFree((f) => ({ ...f, ahead: f.ahead.filter((y) => y.alert.id !== a.id), ask: f.ask?.id === a.id ? null : f.ask }));
     },
     [removeMyReport],
+  );
+
+  const answerAsk = useCallback(
+    (a: Pick<RouteAlert, 'id' | 'category' | 'sources'>, stillThere: boolean) => {
+      askedReports.current.add(a.id);
+      if (!stillThere) dismissAlert(a);
+      setView((v) => ({ ...v, askReport: null }));
+      setFree((f) => ({ ...f, ask: null }));
+    },
+    [dismissAlert],
   );
 
   /** Condivide l'orario di arrivo con il foglio di condivisione di iOS. */
@@ -727,7 +905,7 @@ export function useNavigationSession(settings: AppSettings) {
     routes, activeRoute, selectRoute, clearRoutes, plan, planDemo, planning, status, warnings, destination, currentPosition,
     mode, view, startGps, startSim, stop, locate, gps, gpsMessage, lastFix,
     sim, setSim, injectTestAlert, quickReport, wakeActive, wakeSupported: wake.current.supported,
-    removeMyReport, answerAsk, shareEta, paceNotes,
+    removeMyReport, answerAsk, dismissAlert, shareEta, paceNotes, free, stopFree, compass, enableCompass,
     weather, parked, clearParked: () => {
       try {
         localStorage.removeItem(PARK_KEY);

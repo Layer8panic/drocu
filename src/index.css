@@ -148,3 +148,10 @@ input:focus-visible {
     transition-duration: 1ms !important;
   }
 }
+
+/* telefono in orizzontale (cruscotto): tutto più compatto per stare in altezza */
+@media (orientation: landscape) and (max-height: 540px) {
+  .nav-stack {
+    zoom: 0.78;
+  }
+}

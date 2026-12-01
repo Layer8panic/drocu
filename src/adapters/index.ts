@@ -11,7 +11,7 @@ import {
   appleModel, coyoteModel, googleModel, hereModel, osmDemoModel, radarbotModel, scdbModel, tomtomModel, wazeModel,
 } from './modelAdapters';
 import { abrpModel } from './abrpAdapter';
-import { localReportsAdapter } from './localReportsAdapter';
+import { filterHidden, localReportsAdapter } from './localReportsAdapter';
 import { AdapterError, type AdapterContext, type NavigationDataAdapter, type RawRoute } from './types';
 
 export { nominatimAdapter };
@@ -92,7 +92,7 @@ export async function collectAlertsForRoute(
       }
     }),
   );
-  const all = [...areaAlerts, ...lists.flat()];
+  const all = filterHidden([...areaAlerts, ...lists.flat()]);
   const merged = dedupeAlerts(all, { radiusM: s.dedupRadiusM, maxHeadingDiffDeg: s.maxHeadingDiffDeg });
   return { ...route, alerts: projectAlertsOnRoute(merged, route) };
 }

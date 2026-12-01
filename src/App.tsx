@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crosshair, Info, LocateFixed } from 'lucide-react';
+import { Crosshair, Info, LocateFixed, Plus, Volume2, VolumeX } from 'lucide-react';
 import MapView from './components/MapView';
 import PlannerPanel from './components/PlannerPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -39,15 +39,17 @@ export default function App() {
     if (audioReady) return;
     const h = () => {
       unlockAudio();
+      void nav.enableCompass();
       setAudioReady(true);
     };
     window.addEventListener('pointerdown', h, { once: true });
     return () => window.removeEventListener('pointerdown', h);
   }, [audioReady]);
 
+  const freeDriving = !navigating && nav.free.active;
   useEffect(() => {
-    if (navigating) setFollow(true);
-  }, [navigating]);
+    if (navigating || freeDriving) setFollow(true);
+  }, [navigating, freeDriving]);
 
   useEffect(() => {
     if (!toast) return;
@@ -56,7 +58,14 @@ export default function App() {
   }, [toast]);
 
   const vehicle = navigating ? v.snapped?.point ?? v.position : nav.lastFix;
-  const heading = navigating ? v.snapped?.routeBearingDeg ?? v.position?.headingDeg ?? null : nav.lastFix?.headingDeg ?? null;
+  // da fermo la freccia segue la bussola del telefono, in movimento la direzione del GPS
+  const moving = (nav.lastFix?.speedKmh ?? 0) > 5;
+  const heading = navigating
+    ? v.snapped?.routeBearingDeg ?? v.position?.headingDeg ?? null
+    : moving
+      ? nav.lastFix?.headingDeg ?? nav.compass
+      : nav.compass ?? nav.lastFix?.headingDeg ?? null;
+  const freeNext = nav.free.ahead[0] ?? null;
   const ahead = v.upcoming.filter((a) => a.distanceAlongM >= v.alongM && a.category !== 'tutor_end');
   const nextAlert = ahead[0] ?? null;
 
@@ -78,9 +87,9 @@ export default function App() {
         activeRoute={nav.activeRoute}
         vehicle={vehicle ?? null}
         headingDeg={heading}
-        speedKmh={v.speedKmh}
+        speedKmh={navigating ? v.speedKmh : nav.free.speedKmh}
         follow={follow}
-        navigating={navigating}
+        navigating={navigating || freeDriving}
         night={night}
         engine={settings.mapEngine}
         alongM={navigating ? v.alongM : 0}
@@ -95,10 +104,73 @@ export default function App() {
       {/* --------------------------- PIANIFICAZIONE --------------------------- */}
       {!navigating && (
         <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-lg" style={safe}>
-          <PlannerPanel nav={nav} settings={settings} onOpenSettings={() => setShowSettings(true)} />
+          <PlannerPanel nav={nav} settings={settings} onOpenSettings={() => setShowSettings(true)} onGoal={(g) => update({ routeGoal: g })} />
         </div>
       )}
-      {!navigating && nav.routes.length === 0 && !nav.planning && (
+      {/* ------------------------- GUIDA LIBERA ------------------------- */}
+      {freeDriving && nav.routes.length === 0 && !nav.planning && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-lg flex-col gap-2 nav-stack" style={safe}>
+          {nav.free.ask && (
+            <div className="pointer-events-auto">
+              <AskReportCard
+                label={CATEGORY_LABEL[nav.free.ask.category]}
+                onYes={() => nav.answerAsk(nav.free.ask!, true)}
+                onNo={() => {
+                  nav.answerAsk(nav.free.ask!, false);
+                  setToast('Segnalazione tolta');
+                }}
+              />
+            </div>
+          )}
+          {nav.free.tutor && (
+            <div className="glass pointer-events-auto p-3" style={{ borderColor: nav.free.tutor.overLimit ? '#FF453A88' : '#FF9F0A66' }}>
+              <div className="flex items-center justify-between text-[13px] font-semibold uppercase tracking-[0.08em]" style={{ color: nav.free.tutor.overLimit ? '#FF453A' : '#FF9F0A' }}>
+                <span>Tutor attivo</span>
+                <span className="text-fg-muted">limite {nav.free.tutor.limitKmh}</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-4">
+                <span className="num text-[30px] font-semibold">{nav.free.tutor.averageKmh ? Math.round(nav.free.tutor.averageKmh) : '–'}</span>
+                <span className="text-[12px] text-fg-muted">media</span>
+                {nav.free.tutor.remainingM !== null && <span className="num ml-auto text-[18px]">{(nav.free.tutor.remainingM / 1000).toFixed(1).replace('.', ',')} km alla fine</span>}
+              </div>
+            </div>
+          )}
+          {freeNext && (
+            <div className="pointer-events-auto">
+              <AlertBanner
+                alert={{ ...freeNext.alert, distanceAlongM: 0, offsetM: 0 }}
+                distanceM={freeNext.distanceM}
+                profile={settings.profile}
+                more={nav.free.ahead.length - 1}
+                onDismiss={() => {
+                  nav.dismissAlert(freeNext.alert);
+                  setToast('Tolta');
+                }}
+              />
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <div className="pointer-events-auto">
+              <SpeedCluster speedKmh={nav.free.speedKmh} limit={nav.free.limitKmh} over={nav.free.overspeed} />
+            </div>
+            <div className="glass pointer-events-auto flex min-w-0 flex-1 flex-col justify-center self-stretch px-3">
+              <div className="label">Guida libera</div>
+              <div className="truncate text-[15px] font-semibold">{nav.free.roadName ?? (nav.free.loading ? 'Carico i dati attorno a te…' : 'Strada senza nome')}</div>
+              <div className="text-[12px] text-fg-muted">{nav.free.ahead.length ? `${nav.free.ahead.length} avvisi nei prossimi 2 km` : 'Nessun avviso davanti'}</div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button className={`glass pointer-events-auto flex h-12 w-12 items-center justify-center ${settings.muted ? '!bg-bad/90' : ''}`} onClick={() => update({ muted: !settings.muted })} aria-label={settings.muted ? 'Riattiva audio' : 'Silenzia'}>
+                {settings.muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+              </button>
+              <button className="glass pointer-events-auto flex h-12 w-12 items-center justify-center !bg-accent" onClick={() => setShowReport(true)} aria-label="Segnala">
+                <Plus size={22} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!navigating && !freeDriving && nav.routes.length === 0 && !nav.planning && (
         <div className="absolute right-0 flex flex-col items-end gap-2" style={{ ...safe, bottom: 16 }}>
           {nav.gps !== 'off' && nav.gps !== 'ok' && <div className="glass max-w-[260px] p-3 text-[13px] text-fg-muted">{nav.gpsMessage}</div>}
           <button
@@ -116,7 +188,7 @@ export default function App() {
 
       {/* ----------------------------- NAVIGAZIONE ----------------------------- */}
       {navigating && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 landscape:max-w-[420px]" style={safe}>
+        <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 nav-stack landscape:max-w-[440px]" style={safe}>
           <div className="pointer-events-auto space-y-2">
             {v.nextStep && <ManeuverCard step={v.nextStep} distanceM={v.distToStepM} />}
             {nav.mode === 'gps' && nav.gps !== 'ok' && <div className="glass p-3 text-[13px] text-warn">{nav.gpsMessage}</div>}
@@ -124,16 +196,27 @@ export default function App() {
             {v.tutor ? (
               <TutorCard tutor={v.tutor} />
             ) : (
-              nextAlert && <AlertBanner alert={nextAlert} distanceM={nextAlert.distanceAlongM - v.alongM} profile={settings.profile} more={ahead.length - 1} />
+              nextAlert && (
+                <AlertBanner
+                  alert={nextAlert}
+                  distanceM={nextAlert.distanceAlongM - v.alongM}
+                  profile={settings.profile}
+                  more={ahead.length - 1}
+                  onDismiss={() => {
+                    nav.dismissAlert(nextAlert);
+                    setToast('Tolta');
+                  }}
+                />
+              )
             )}
             {v.paceNote && <PaceNoteChip dir={v.paceNote.dir} grade={v.paceNote.grade} short={v.paceNote.short} distanceM={v.paceNote.distanceM} />}
             <InsightStrip insights={v.insights} />
             {v.askReport && (
               <AskReportCard
                 label={CATEGORY_LABEL[v.askReport.category]}
-                onYes={() => nav.answerAsk(v.askReport!.id, true)}
+                onYes={() => nav.answerAsk(v.askReport!, true)}
                 onNo={() => {
-                  nav.answerAsk(v.askReport!.id, false);
+                  nav.answerAsk(v.askReport!, false);
                   setToast('Segnalazione tolta');
                 }}
               />

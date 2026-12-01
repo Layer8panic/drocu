@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Car, Clock, CloudSun, LocateFixed, MapPin, Navigation, Search, Settings, X } from 'lucide-react';
+import { ArrowLeft, Briefcase, Car, Clock, CloudSun, Home, LocateFixed, MapPin, Navigation, Search, Settings, Sparkles, X } from 'lucide-react';
+import { GOAL_HINT, GOAL_LABEL, bestByGoal, routeMetrics, type RouteGoal } from '../engine/routeGoals';
 import type { AppSettings, LatLng, NavRoute } from '../types/navigation';
 import type { GeocodeResult } from '../adapters/types';
 import { nominatimAdapter } from '../adapters';
@@ -13,20 +14,59 @@ import { weatherSummary } from '../services/weather';
 /* ---------------- cronologia destinazioni ---------------- */
 
 const RECENTS_KEY = 'drocu.recents.v1';
-function loadRecents(): Suggestion[] {
+const FAV_KEY = 'drocu.favorites.v1';
+type Recent = Suggestion & { uses?: number[] };
+type Favorites = { home?: Suggestion; work?: Suggestion };
+
+function loadRecents(): Recent[] {
   try {
-    return JSON.parse(localStorage.getItem(RECENTS_KEY) ?? '[]') as Suggestion[];
+    return JSON.parse(localStorage.getItem(RECENTS_KEY) ?? '[]') as Recent[];
   } catch {
     return [];
   }
 }
 function pushRecent(s: Suggestion) {
-  const list = [s, ...loadRecents().filter((r) => r.label !== s.label)].slice(0, 6);
+  const old = loadRecents();
+  const prev = old.find((r) => r.label === s.label);
+  const uses = [...(prev?.uses ?? []), Date.now()].slice(-30);
+  const list = [{ ...s, uses }, ...old.filter((r) => r.label !== s.label)].slice(0, 12);
   try {
     localStorage.setItem(RECENTS_KEY, JSON.stringify(list));
   } catch {
     /* niente storage */
   }
+}
+function loadFavorites(): Favorites {
+  try {
+    return JSON.parse(localStorage.getItem(FAV_KEY) ?? '{}') as Favorites;
+  } catch {
+    return {};
+  }
+}
+function saveFavorites(f: Favorites) {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(f));
+  } catch {
+    /* niente storage */
+  }
+}
+
+/** Dove vai di solito a quest'ora: stessa fascia oraria (±90 min) e stesso tipo di giorno. */
+function predictDestination(): Recent | null {
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const weekend = now.getDay() === 0 || now.getDay() === 6;
+  let best: { r: Recent; n: number } | null = null;
+  for (const r of loadRecents()) {
+    const n = (r.uses ?? []).filter((t) => {
+      const d = new Date(t);
+      const m = d.getHours() * 60 + d.getMinutes();
+      const we = d.getDay() === 0 || d.getDay() === 6;
+      return we === weekend && Math.min(Math.abs(m - minutes), 1440 - Math.abs(m - minutes)) <= 90;
+    }).length;
+    if (n >= 2 && (!best || n > best.n)) best = { r, n };
+  }
+  return best?.r ?? null;
 }
 
 /* ---------------- schermata di ricerca ---------------- */
@@ -143,7 +183,8 @@ function Row({ icon, title, subtitle, onClick, accent }: { icon: ReactNode; titl
 
 /* ---------------- card percorso ---------------- */
 
-function RouteCard({ r, active, onClick, profile, weather }: { r: NavRoute; active: boolean; onClick: () => void; profile: AppSettings['profile']; weather: string | null }) {
+function RouteCard({ r, active, onClick, profile, weather, wins }: { r: NavRoute; active: boolean; onClick: () => void; profile: AppSettings['profile']; weather: string | null; wins: RouteGoal[] }) {
+  const m = routeMetrics(r, profile);
   const counts = r.alerts.reduce<Partial<Record<NavRoute['alerts'][number]['category'], number>>>((acc, a) => {
     if (a.category !== 'tutor_end') acc[a.category] = (acc[a.category] ?? 0) + 1;
     return acc;
@@ -159,9 +200,22 @@ function RouteCard({ r, active, onClick, profile, weather }: { r: NavRoute; acti
       <div className="flex items-baseline gap-3">
         <span className="num text-[30px] font-semibold leading-none">{formatDuration(r.durationS + r.trafficDelayS)}</span>
         <span className="num text-[15px] text-fg-muted">{formatDistance(r.distanceM)}</span>
-        {r.isUnifiedBest && <span className="chip ml-auto bg-accent/20 text-accent">Migliore</span>}
       </div>
       <div className="mt-1 truncate text-[14px] text-fg-muted">{r.name}</div>
+      {wins.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {wins.map((g) => (
+            <span key={g} className="chip bg-accent/20 text-accent">{GOAL_LABEL[g]}</span>
+          ))}
+        </div>
+      )}
+      <div className="num mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-fg-muted">
+        <span>{profile === 'ev' ? `≈ ${m.energyKwh.toFixed(1)} kWh` : `≈ ${m.fuelL.toFixed(1).replace('.', ',')} L`}</span>
+        <span>≈ {m.costEur.toFixed(2).replace('.', ',')} €</span>
+        <span>{m.maneuvers} svolte</span>
+        {m.curves > 0 && <span>{m.curves} curve strette</span>}
+        <span>{Math.round(m.majorShare * 100)}% strade principali</span>
+      </div>
       <div className={`mt-1 text-[13px] font-medium ${delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
         {r.trafficDelayS > 60 ? `+${formatDuration(r.trafficDelayS)} di traffico` : r.trafficSources.length ? 'Traffico scorrevole' : 'Traffico non disponibile'}
       </div>
@@ -198,9 +252,22 @@ interface Props {
   nav: NavigationSession;
   settings: AppSettings;
   onOpenSettings: () => void;
+  onGoal: (g: RouteGoal) => void;
 }
 
-export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
+function QuickTile({ icon, title, subtitle, onClick, accent }: { icon: ReactNode; title: string; subtitle: string; onClick: () => void; accent?: boolean }) {
+  return (
+    <button className={`glass flex min-h-[56px] shrink-0 items-center gap-2.5 px-3.5 text-left ${accent ? '!border-accent/50' : ''}`} onClick={onClick}>
+      <span className={`flex h-9 w-9 items-center justify-center rounded-full ${accent ? 'bg-accent text-white' : 'bg-white/[0.08] text-fg'}`}>{icon}</span>
+      <span className="max-w-[150px]">
+        <span className="block truncate text-[14px] font-semibold">{title}</span>
+        <span className="block truncate text-[12px] text-fg-muted">{subtitle}</span>
+      </span>
+    </button>
+  );
+}
+
+export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: Props) {
   const [origin, setOrigin] = useState<Suggestion | null>(null);
   const [dest, setDest] = useState<Suggestion | null>(null);
   const [searching, setSearching] = useState<'dest' | 'origin' | null>(null);
@@ -223,6 +290,30 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
   };
 
   const hasRoutes = nav.routes.length > 0 || nav.planning;
+  const best = bestByGoal(nav.routes, settings.profile);
+  const goal = settings.routeGoal as RouteGoal;
+  const [favs, setFavs] = useState<Favorites>(loadFavorites);
+  const [setting, setSetting] = useState<'home' | 'work' | null>(null);
+  const predicted = !hasRoutes ? predictDestination() : null;
+
+  // percorsi nuovi: seleziona da solo il migliore per il criterio scelto
+  const routeKey = nav.routes.map((r) => r.id).join(',');
+  useEffect(() => {
+    const id = best[goal];
+    if (id && id !== nav.activeRoute?.id) nav.selectRoute(id);
+  }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickFav = (which: 'home' | 'work') => {
+    const f = favs[which];
+    if (!f) {
+      setSetting(which);
+      setSearching('dest');
+      return;
+    }
+    setDest(f);
+    pushRecent(f);
+    void go(f);
+  };
 
   return (
     <>
@@ -237,6 +328,25 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
         </button>
       </div>
 
+      {!hasRoutes && (
+        <div className="pointer-events-auto mt-2 flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+          <QuickTile icon={<Home size={18} aria-hidden="true" />} title="Casa" subtitle={favs.home ? favs.home.title : 'Imposta'} onClick={() => pickFav('home')} />
+          <QuickTile icon={<Briefcase size={18} aria-hidden="true" />} title="Lavoro" subtitle={favs.work ? favs.work.title : 'Imposta'} onClick={() => pickFav('work')} />
+          {predicted && (
+            <QuickTile
+              accent
+              icon={<Sparkles size={18} aria-hidden="true" />}
+              title={predicted.title}
+              subtitle="Di solito a quest’ora"
+              onClick={() => {
+                setDest(predicted);
+                pushRecent(predicted);
+                void go(predicted);
+              }}
+            />
+          )}
+        </div>
+      )}
       {!hasRoutes && nav.parked && (
         <div className="glass pointer-events-auto mt-2 flex items-center gap-3 p-2 pl-3">
           <Car size={20} className="text-accent" aria-hidden="true" />
@@ -307,6 +417,25 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
               {nav.warnings.map((w) => (
                 <div key={w} className="mb-2 rounded-2xl bg-warn/15 p-3 text-[13px] text-warn">{w}</div>
               ))}
+              <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" style={{ scrollbarWidth: 'none' }} role="radiogroup" aria-label="Criterio percorso">
+                {(Object.keys(GOAL_LABEL) as RouteGoal[]).map((g) => (
+                  <button
+                    key={g}
+                    role="radio"
+                    aria-checked={goal === g}
+                    title={GOAL_HINT[g]}
+                    onClick={() => {
+                      onGoal(g);
+                      const id = best[g];
+                      if (id) nav.selectRoute(id);
+                    }}
+                    className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold transition ${goal === g ? 'bg-white text-black' : 'bg-white/[0.07] text-fg-muted'}`}
+                  >
+                    {GOAL_LABEL[g]}
+                  </button>
+                ))}
+              </div>
+              <p className="mb-2 text-[12px] text-fg-muted">{GOAL_HINT[goal]}{nav.routes.length === 1 ? ' · un solo percorso trovato' : ''}</p>
               <div className="space-y-2">
                 {nav.routes.map((r) => (
                   <RouteCard
@@ -316,6 +445,7 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
                     onClick={() => nav.selectRoute(r.id)}
                     profile={settings.profile}
                     weather={r.id === nav.activeRoute?.id ? weatherSummary(nav.weather) : null}
+                    wins={(Object.keys(best) as RouteGoal[]).filter((g) => best[g] === r.id && nav.routes.length > 1)}
                   />
                 ))}
               </div>
@@ -323,9 +453,11 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
                 <button className="btn-primary min-h-[56px] flex-1 text-[17px]" onClick={nav.startGps}>
                   <Navigation size={20} aria-hidden="true" /> Avvia
                 </button>
-                <button className="btn-ghost min-h-[56px]" onClick={nav.startSim}>
-                  Simula
-                </button>
+                {nav.activeRoute?.isDemo && (
+                  <button className="btn-ghost min-h-[56px]" onClick={nav.startSim}>
+                    Prova
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -334,11 +466,14 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
 
       {searching && (
         <SearchScreen
-          title={searching === 'dest' ? 'Dove vuoi andare?' : 'Partenza'}
+          title={searching === 'origin' ? 'Partenza' : setting === 'home' ? 'Indirizzo di casa' : setting === 'work' ? 'Indirizzo del lavoro' : 'Dove vuoi andare?'}
           near={nav.lastFix}
           settings={settings}
           allowCurrent={searching === 'origin'}
-          onClose={() => setSearching(null)}
+          onClose={() => {
+            setSearching(null);
+            setSetting(null);
+          }}
           onPick={(s) => {
             const which = searching;
             setSearching(null);
@@ -348,6 +483,12 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
               return;
             }
             if (!s) return;
+            if (setting) {
+              const f = { ...favs, [setting]: s };
+              setFavs(f);
+              saveFavorites(f);
+              setSetting(null);
+            }
             pushRecent(s);
             setDest(s);
             void go(s);

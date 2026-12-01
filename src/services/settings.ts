@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rallyMode: false,
   newDriver: false,
   rainLimits: true,
+  routeGoal: 'fast',
 };
 
 export function loadSettings(): AppSettings {
