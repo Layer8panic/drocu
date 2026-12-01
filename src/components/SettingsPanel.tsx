@@ -68,6 +68,18 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
         </section>
 
         <section className="mb-6">
+          <div className="label mb-2">Mappa</div>
+          <div className="flex gap-2">
+            {(['auto', '3d', 'simple'] as const).map((e) => (
+              <button key={e} className={settings.mapEngine === e ? 'btn-primary flex-1' : 'btn-ghost flex-1'} onClick={() => update({ mapEngine: e })}>
+                {e === 'auto' ? 'Auto' : e === '3d' ? '3D' : 'Semplice'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs opacity-70">3D: mappa inclinata che ruota con la marcia. Semplice: più leggera, funziona su ogni telefono. Entrambe in alta risoluzione.</p>
+        </section>
+
+        <section className="mb-6">
           <div className="label mb-2">Sorgenti</div>
           <label className="mb-3 flex items-start gap-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
             <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={settings.showSimulated} onChange={(e) => update({ showSimulated: e.target.checked })} />

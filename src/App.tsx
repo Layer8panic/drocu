@@ -65,6 +65,7 @@ export default function App() {
         follow={follow}
         navigating={navigating}
         night={night}
+        engine={settings.mapEngine}
         onSelectRoute={nav.selectRoute}
         onUserPan={() => setFollow(false)}
       />

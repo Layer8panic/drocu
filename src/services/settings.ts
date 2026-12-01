@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   evBatteryKwh: 64,
   evStartSocPct: 90,
   showSimulated: false,
+  mapEngine: 'auto',
 };
 
 export function loadSettings(): AppSettings {

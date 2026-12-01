@@ -3,6 +3,7 @@ import maplibregl, { type StyleSpecification, type GeoJSONSource } from 'maplibr
 import type { LatLng, NavRoute } from '../types/navigation';
 import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
 import { bboxOf } from '../engine/geoMath';
+import LeafletView from './LeafletView';
 
 function rasterStyle(night: boolean): StyleSpecification {
   const flavor = night ? 'dark_all' : 'rastertiles/voyager';
@@ -43,11 +44,13 @@ interface Props {
   follow: boolean;
   navigating: boolean;
   night: boolean;
+  engine?: 'auto' | '3d' | 'simple';
   onSelectRoute: (id: string) => void;
   onUserPan: () => void;
 }
 
-export default function MapView({ routes, activeRoute, vehicle, headingDeg, speedKmh, follow, navigating, night, onSelectRoute, onUserPan }: Props) {
+export default function MapView(props: Props) {
+  const { routes, activeRoute, vehicle, headingDeg, speedKmh, follow, navigating, night, onSelectRoute, onUserPan } = props;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const loaded = useRef(false);
@@ -61,7 +64,7 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
 
   // creazione mappa
   useEffect(() => {
-    if (!box.current) return;
+    if (!box.current || props.engine === 'simple') return;
     let m: maplibregl.Map;
     try {
       m = new maplibregl.Map({
@@ -79,6 +82,10 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
       return;
     }
     map.current = m;
+    // se in 10 s la mappa non è pronta (driver grafico lento o bloccato) passa a quella semplice
+    const watchdog = props.engine === '3d' ? undefined : setTimeout(() => setMapError('timeout caricamento'), 10000);
+    m.on('load', () => clearTimeout(watchdog));
+    m.on('webglcontextlost', () => setMapError('contesto grafico perso'));
     const addLayers = () => {
       if (m.getSource('routes')) return;
       m.addSource('routes', { type: 'geojson', data: EMPTY_FC });
@@ -117,11 +124,12 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
     });
     m.on('dragstart', () => handlers.current.onUserPan());
     return () => {
+      clearTimeout(watchdog);
       m.remove();
       map.current = null;
       loaded.current = false;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.engine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tema giorno/notte (al primo render lo stile è già quello giusto)
   const firstTheme = useRef(true);
@@ -216,14 +224,7 @@ export default function MapView({ routes, activeRoute, vehicle, headingDeg, spee
     }
   }, [vehicle]);
 
-  return (
-    <>
-      <div ref={box} className="absolute inset-0" />
-      {mapError && (
-        <div className="absolute inset-0 flex items-end justify-center bg-slate-900 p-6 pb-40 text-center text-sm text-slate-300">
-          Mappa non disponibile su questo dispositivo (WebGL disattivato). Navigazione, limiti, avvisi e voce funzionano lo stesso.
-        </div>
-      )}
-    </>
-  );
+  // senza WebGL si passa da soli alla mappa Leaflet (raster HD, nessun requisito grafico)
+  if (mapError || props.engine === 'simple') return <LeafletView {...props} />;
+  return <div ref={box} className="absolute inset-0" />;
 }

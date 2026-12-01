@@ -202,6 +202,8 @@ export interface AppSettings {
   evStartSocPct: number;
   /** Dati modello (Waze, Coyote…) anche sui percorsi reali. Default: solo nel demo */
   showSimulated: boolean;
+  /** auto = 3D se il telefono lo regge, altrimenti semplice */
+  mapEngine: 'auto' | '3d' | 'simple';
 }
 
 export type NavMode = 'idle' | 'gps' | 'sim';
