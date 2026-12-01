@@ -95,16 +95,21 @@ export interface SpeechItem {
 }
 
 /** Voci italiane installate sul telefono (su iPhone: Impostazioni > Accessibilità > Contenuto letto > Voci). */
-/** Tutte le voci installate: prima le italiane (Premium, poi Migliorate), poi le altre lingue. */
+const quality = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name + v.voiceURI) ? 0 : /enhanced|migliorat/i.test(v.name + v.voiceURI) ? 1 : 2);
+
+/** Solo voci italiane, e solo le migliori: se ci sono Premium/Migliorate, le altre spariscono. */
 export function italianVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  const all = window.speechSynthesis.getVoices();
-  const score = (v: SpeechSynthesisVoice) =>
-    (v.lang?.toLowerCase().startsWith('it') ? 0 : 10) + (/premium/i.test(v.name) ? 0 : /enhanced|migliorat/i.test(v.name) ? 1 : 2);
+  const it = window.speechSynthesis.getVoices().filter((v) => v.lang?.toLowerCase().replace('_', '-').startsWith('it'));
   const seen = new Set<string>();
-  return all
-    .filter((v) => (seen.has(v.voiceURI) ? false : (seen.add(v.voiceURI), true)))
-    .sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+  const unique = it.filter((v) => (seen.has(v.name) ? false : (seen.add(v.name), true)));
+  const top = Math.min(...unique.map(quality));
+  return unique.filter((v) => quality(v) === top).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** La voce italiana migliore installata. */
+export function bestItalianVoice(): SpeechSynthesisVoice | null {
+  return italianVoices()[0] ?? null;
 }
 
 export function previewVoice(uri: string, rate: number) {
@@ -145,10 +150,7 @@ export class SpeechQueue {
           this.voice = chosen;
           return;
         }
-        this.voice =
-          voices.find((v) => v.lang === 'it-IT' && /google|enhanced|premium|alice|federica/i.test(v.name)) ??
-          voices.find((v) => v.lang?.startsWith('it')) ??
-          null;
+        this.voice = bestItalianVoice() ?? voices.find((v) => v.lang?.startsWith('it')) ?? null;
       };
       pick();
       window.speechSynthesis.addEventListener?.('voiceschanged', pick);

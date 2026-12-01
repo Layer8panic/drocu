@@ -97,9 +97,9 @@ export default function SettingsPanel({ settings, update, status, onClose, onDem
 
         <section className="mb-6">
           <div className="label mb-2">Voce</div>
-          {voices.length === 0 && <p className="text-xs text-fg-muted">Nessuna voce italiana trovata in questo browser.</p>}
+          {voices.length === 0 && <p className="text-xs text-fg-muted">Nessuna voce italiana installata.</p>}
           <div className="space-y-1.5">
-            {[{ voiceURI: '', name: 'Automatica (la migliore disponibile)', lang: '' }, ...voices.map((x) => ({ voiceURI: x.voiceURI, name: x.name, lang: x.lang }))].map((v) => (
+            {[{ voiceURI: '', name: 'Automatica (la migliore)', lang: '' }, ...voices.map((x) => ({ voiceURI: x.voiceURI, name: x.name, lang: '' }))].map((v) => (
               <div key={v.voiceURI || 'auto'} className={`flex items-center gap-2 rounded-2xl p-1 pl-3 ${settings.voiceURI === v.voiceURI ? 'bg-accent/20 ring-1 ring-accent' : 'bg-white/[0.04]'}`}>
                 <button className="min-h-[44px] flex-1 text-left text-[15px]" onClick={() => update({ voiceURI: v.voiceURI })} aria-pressed={settings.voiceURI === v.voiceURI}>
                   {v.name}
@@ -112,7 +112,7 @@ export default function SettingsPanel({ settings, update, status, onClose, onDem
             ))}
           </div>
           <p className="mt-2 text-xs text-fg-muted">
-            Qui compaiono tutte le voci che iPhone mette a disposizione dei siti, italiane in cima. Le voci di Siri Apple non le dà ai siti web. Per averne altre in italiano (Federica, Luca, Paola, Emma in versione Migliorata o Premium) scaricale da Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano, poi chiudi e riapri Drocu.
+            Solo voci italiane, solo le migliori installate. Per una voce più naturale scarica una versione Premium da Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano, poi riapri Drocu: comparirà qui al posto delle altre.
           </p>
         </section>
 
