@@ -39,7 +39,7 @@ export default defineConfig(({ command }) => {
           runtimeCaching: [
             {
               // Tile della mappa: cache-first con limite, così le zone già viste restano offline
-              urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/i,
+              urlPattern: /^https:\/\/(tiles\.openfreemap\.org|tile\.openstreetmap\.org)\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'map-tiles',

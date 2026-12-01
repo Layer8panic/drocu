@@ -21,8 +21,8 @@ interface Props {
   onUserPan: () => void;
 }
 
-const tileUrl = (night: boolean) =>
-  `https://{s}.basemaps.cartocdn.com/${night ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`;
+// tile OpenStreetMap standard (gratuite, senza chiave). Di notte la mappa viene scurita via CSS.
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 const esc = (s: string) => s.replace(/[<>&"]/g, '');
 
@@ -39,11 +39,10 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
   useEffect(() => {
     if (!box.current) return;
     const m = L.map(box.current, { zoomControl: false, attributionControl: true, zoomSnap: 0.25, inertia: true }).setView([43.78, 11.25], 11);
-    tiles.current = L.tileLayer(tileUrl(night), {
-      subdomains: 'abcd',
-      maxZoom: 20,
-      detectRetina: false,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>',
+    tiles.current = L.tileLayer(TILE_URL, {
+      maxZoom: 19,
+      className: 'osm-tiles',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(m);
     routeLayer.current = L.layerGroup().addTo(m);
     alertLayer.current = L.layerGroup().addTo(m);
@@ -61,7 +60,7 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    tiles.current?.setUrl(tileUrl(night));
+    box.current?.classList.toggle('map-night', night);
   }, [night]);
 
   // percorsi e avvisi

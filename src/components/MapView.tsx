@@ -1,26 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import maplibregl, { type StyleSpecification, type GeoJSONSource } from 'maplibre-gl';
+import maplibregl, { type GeoJSONSource } from 'maplibre-gl';
 import type { LatLng, NavRoute } from '../types/navigation';
 import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
 import { bboxOf } from '../engine/geoMath';
 import LeafletView from './LeafletView';
 
-function rasterStyle(night: boolean): StyleSpecification {
-  const flavor = night ? 'dark_all' : 'rastertiles/voyager';
-  return {
-    version: 8,
-    sources: {
-      base: {
-        type: 'raster',
-        tiles: ['a', 'b', 'c', 'd'].map((s) => `https://${s}.basemaps.cartocdn.com/${flavor}/{z}/{x}/{y}@2x.png`),
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>',
-      },
-    },
-    layers: [{ id: 'base', type: 'raster', source: 'base' }],
-  };
-}
+/** OpenFreeMap: tile vettoriali gratuite, senza chiave, nitide a ogni zoom (HD). */
+const mapStyle = (night: boolean) => `https://tiles.openfreemap.org/styles/${night ? 'dark' : 'liberty'}`;
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -69,7 +55,8 @@ export default function MapView(props: Props) {
     try {
       m = new maplibregl.Map({
       container: box.current,
-      style: rasterStyle(night),
+      style: mapStyle(night),
+      maxPitch: 70,
       center: [11.25, 43.78],
       zoom: 11,
       attributionControl: { compact: true },
@@ -89,6 +76,8 @@ export default function MapView(props: Props) {
     const addLayers = () => {
       if (m.getSource('routes')) return;
       m.addSource('routes', { type: 'geojson', data: EMPTY_FC });
+      // percorso sotto le etichette della mappa, così i nomi delle strade restano leggibili
+      const before = m.getStyle().layers?.find((l: { type: string }) => l.type === 'symbol')?.id;
       m.addLayer({
         id: 'routes-alt',
         type: 'line',
@@ -96,7 +85,7 @@ export default function MapView(props: Props) {
         filter: ['==', ['get', 'active'], 0],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#94a3b8', 'line-width': 7, 'line-opacity': 0.8 },
-      });
+      }, before);
       m.addLayer({
         id: 'routes-active-casing',
         type: 'line',
@@ -104,7 +93,7 @@ export default function MapView(props: Props) {
         filter: ['==', ['get', 'active'], 1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#0f172a', 'line-width': 12 },
-      });
+      }, before);
       m.addLayer({
         id: 'routes-active',
         type: 'line',
@@ -112,7 +101,7 @@ export default function MapView(props: Props) {
         filter: ['==', ['get', 'active'], 1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#38bdf8', 'line-width': 8 },
-      });
+      }, before);
       loaded.current = true;
       pending.current();
     };
@@ -141,7 +130,7 @@ export default function MapView(props: Props) {
     }
     if (!m) return;
     loaded.current = false;
-    m.setStyle(rasterStyle(night));
+    m.setStyle(mapStyle(night));
   }, [night]);
 
   // percorsi + avvisi + colonnine
