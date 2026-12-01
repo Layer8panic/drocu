@@ -35,23 +35,69 @@ export function SpeedLimitSign({ limit, over, size = 72 }: { limit: number | nul
   );
 }
 
-export function SpeedCluster({ speedKmh, limit, over }: { speedKmh: number; limit: number | null; over: boolean }) {
+/** Tachimetro ad anello: l'arco si riempie verso il limite e diventa arancio/rosso quando ti avvicini o lo superi. */
+export function SpeedCluster({ speedKmh, limit, over, rain }: { speedKmh: number; limit: number | null; over: boolean; rain?: boolean }) {
+  const ratio = limit ? Math.min(1.2, speedKmh / limit) : Math.min(1, speedKmh / 130);
+  const R = 46;
+  const C = 2 * Math.PI * R * 0.75; // arco di 270°
+  const color = over ? '#FF453A' : ratio > 0.92 ? '#FF9F0A' : '#3E8BFF';
   return (
-    <div className={`glass flex items-center gap-4 py-3 pl-5 pr-3 ${over ? '!border-bad/60' : ''}`}>
-      <div className="text-center">
-        <div className={`num text-[56px] font-semibold leading-none ${over ? 'text-bad' : 'text-fg'}`}>{Math.round(speedKmh)}</div>
-        <div className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-muted">km/h</div>
+    <div className={`glass flex items-center gap-3 py-2 pl-2 pr-3 transition-colors duration-300 ${over ? '!border-bad/70 !bg-[#2a0d0d]/85' : ''}`}>
+      <div className="relative h-[112px] w-[112px]">
+        <svg viewBox="0 0 112 112" className="absolute inset-0 -rotate-[225deg]" aria-hidden="true">
+          <circle cx="56" cy="56" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="7" strokeDasharray={`${C} 999`} strokeLinecap="round" />
+          <circle
+            cx="56"
+            cy="56"
+            r={R}
+            fill="none"
+            stroke={color}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={`${Math.min(1, ratio / 1.2) * C} 999`}
+            style={{ transition: 'stroke-dasharray 400ms ease-out, stroke 300ms', filter: `drop-shadow(0 0 6px ${color})` }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <div className={`num text-[44px] font-semibold leading-none transition-colors ${over ? 'text-bad' : 'text-fg'}`}>{Math.round(speedKmh)}</div>
+          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">km/h</div>
+        </div>
       </div>
-      <SpeedLimitSign limit={limit} over={over} size={70} />
+      <div className="flex flex-col items-center gap-1">
+        <SpeedLimitSign limit={limit} over={over} size={64} />
+        {rain && <span className="chip bg-[#64D2FF]/20 text-[#64D2FF]">pioggia</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Nota del copilota rally: freccia piegata in base al grado della curva. */
+export function PaceNoteChip({ dir, grade, short, distanceM }: { dir: 'left' | 'right'; grade: number; short: string; distanceM: number }) {
+  const bend = (7 - grade) * 11; // 1 = piega forte
+  const sx = dir === 'right' ? 1 : -1;
+  const tone = grade <= 2 ? '#FF453A' : grade <= 4 ? '#FF9F0A' : '#30D158';
+  return (
+    <div className="glass animate-slideUp flex items-center gap-3 !rounded-2xl px-3 py-2" role="status" aria-label={`Curva ${dir === 'right' ? 'destra' : 'sinistra'} ${grade}`}>
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+        <path d={`M20 36 L20 22 Q20 ${14 - bend / 8} ${20 + sx * bend * 0.25} 8`} fill="none" stroke={tone} strokeWidth="4" strokeLinecap="round" />
+      </svg>
+      <span className="num text-[26px] font-bold" style={{ color: tone }}>{short}</span>
+      <span className="label ml-auto">copilota</span>
+      <span className="num text-[16px] font-semibold">{formatDistance(distanceM)}</span>
     </div>
   );
 }
 
 export function ManeuverCard({ step, distanceM }: { step: RouteStep; distanceM: number }) {
+  const near = distanceM < 150;
+  const progress = Math.max(0, Math.min(1, 1 - distanceM / 800));
   return (
-    <div className="glass animate-slideUp overflow-hidden !bg-ink-800/90">
+    <div className={`glass animate-slideUp relative overflow-hidden !bg-ink-800/90 transition-shadow ${near ? 'shadow-[0_0_0_2px_#3E8BFF,0_10px_40px_rgba(62,139,255,0.35)]' : ''}`}>
+      <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/[0.06]">
+        <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+      </div>
       <div className="flex items-center gap-4 px-4 py-3">
-        <div className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-2xl bg-accent text-white">
+        <div className={`flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-2xl bg-accent text-white ${near ? 'animate-pulse' : ''}`}>
           <ManeuverIcon type={step.type} modifier={step.modifier} size={38} />
         </div>
         <div className="min-w-0 flex-1">
@@ -79,12 +125,14 @@ export function AlertBanner({ alert, distanceM, profile, more }: { alert: RouteA
   const lim = limitFor(alert.speedLimitKmh, profile);
   const tone = ALERT_TONE[alert.category];
   const near = distanceM < 400;
+  const progress = Math.max(0, Math.min(1, 1 - distanceM / 1000));
   return (
-    <div className="glass animate-slideUp flex items-center gap-3 p-3 pr-4" style={near ? { borderColor: `${tone}80` } : undefined}>
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ background: `${tone}22`, color: tone }}>
+    <div className="glass animate-slideUp relative flex items-center gap-3 overflow-hidden p-3 pr-4" style={near ? { borderColor: `${tone}80`, boxShadow: `0 0 24px ${tone}33` } : undefined}>
+      <div className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-300" style={{ width: `${progress * 100}%`, background: `linear-gradient(90deg, ${tone}00, ${tone}1f)` }} />
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ background: `${tone}22`, color: tone }}>
         <AlertIcon category={alert.category} size={26} />
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="truncate text-[16px] font-semibold">{CATEGORY_LABEL[alert.category]}</span>
           <span className="num text-[24px] font-semibold" style={{ color: near ? tone : undefined }}>
@@ -161,6 +209,17 @@ export function InsightStrip({ insights }: { insights: Insight[] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** "È ancora lì?" dopo aver superato una tua segnalazione. */
+export function AskReportCard({ label, onYes, onNo }: { label: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <div className="glass animate-slideUp flex items-center gap-2 p-2 pl-4">
+      <span className="min-w-0 flex-1 text-[14px] font-semibold">{label}: c’è ancora?</span>
+      <button className="btn-ghost !min-h-[44px] !px-3" onClick={onYes}>Sì</button>
+      <button className="btn-danger !min-h-[44px] !px-3" onClick={onNo}>Non c’è più</button>
     </div>
   );
 }

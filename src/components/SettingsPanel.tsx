@@ -1,8 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppSettings, SourceId, ThemeMode } from '../types/navigation';
 import { SOURCES, SOURCE_ORDER } from '../adapters/sources';
 import type { StatusMap } from '../adapters';
 import { exportReports, importReports, loadReports } from '../adapters/localReportsAdapter';
+import { italianVoices, previewVoice } from '../services/speechAndAudio';
+import { CATEGORY_LABEL } from '../adapters/sources';
+import { AlertIcon, ALERT_TONE } from './icons';
+import { Trash2, Volume2 } from 'lucide-react';
 
 const KIND_LABEL = { live: 'reale', 'live-key': 'reale con chiave', model: 'modello', local: 'locale' } as const;
 const STATE_STYLE: Record<string, string> = {
@@ -19,6 +23,7 @@ interface Props {
   status: StatusMap;
   onClose: () => void;
   onDemo: () => void;
+  onRemoveReport: (id: string) => void;
 }
 
 function Slider({ label, value, min, max, step, unit, onChange }: { label: string; value: number; min: number; max: number; step: number; unit: string; onChange: (v: number) => void }) {
@@ -35,7 +40,33 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
   );
 }
 
-export default function SettingsPanel({ settings, update, status, onClose, onDemo }: Props) {
+function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] p-3 text-left" onClick={() => onChange(!value)} role="switch" aria-checked={value}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">{label}</span>
+        {hint && <span className="block text-xs text-fg-muted">{hint}</span>}
+      </span>
+      <span className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors ${value ? 'bg-ok' : 'bg-white/15'}`}>
+        <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-transform ${value ? 'translate-x-[23px]' : 'translate-x-[3px]'}`} />
+      </span>
+    </button>
+  );
+}
+
+export default function SettingsPanel({ settings, update, status, onClose, onDemo, onRemoveReport }: Props) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(italianVoices);
+  const [reports, setReports] = useState(loadReports);
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const h = () => setVoices(italianVoices());
+    window.speechSynthesis.addEventListener?.('voiceschanged', h);
+    const t = setTimeout(h, 500);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', h);
+      clearTimeout(t);
+    };
+  }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const toggle = (id: SourceId) => update({ enabledSources: { ...settings.enabledSources, [id]: !settings.enabledSources[id] } });
@@ -56,6 +87,33 @@ export default function SettingsPanel({ settings, update, status, onClose, onDem
           <h2 className="text-[26px] font-semibold">Impostazioni</h2>
           <button className="btn-ghost" onClick={onClose} aria-label="Chiudi">✕</button>
         </div>
+
+        <section className="mb-6 space-y-2">
+          <div className="label mb-2">Guida</div>
+          <Toggle label="Copilota rally" hint="Nei tratti pieni di curve legge le note: «destra 3 lunga, e sinistra 2 stringe». 1 = tornante, 6 = quasi dritto." value={settings.rallyMode} onChange={(v) => update({ rallyMode: v })} />
+          <Toggle label="Limiti con pioggia" hint="Quando piove dove sei: 110 in autostrada, 90 sulle extraurbane principali (art. 142 CdS)." value={settings.rainLimits} onChange={(v) => update({ rainLimits: v })} />
+          <Toggle label="Neopatentato" hint="Primi 3 anni di patente: 100 in autostrada, 90 sulle extraurbane principali." value={settings.newDriver} onChange={(v) => update({ newDriver: v })} />
+        </section>
+
+        <section className="mb-6">
+          <div className="label mb-2">Voce</div>
+          {voices.length === 0 && <p className="text-xs text-fg-muted">Nessuna voce italiana trovata in questo browser.</p>}
+          <div className="space-y-1.5">
+            {[{ voiceURI: '', name: 'Automatica (la migliore disponibile)' } as Pick<SpeechSynthesisVoice, 'voiceURI' | 'name'>, ...voices].map((v) => (
+              <div key={v.voiceURI || 'auto'} className={`flex items-center gap-2 rounded-2xl p-1 pl-3 ${settings.voiceURI === v.voiceURI ? 'bg-accent/20 ring-1 ring-accent' : 'bg-white/[0.04]'}`}>
+                <button className="min-h-[44px] flex-1 text-left text-[15px]" onClick={() => update({ voiceURI: v.voiceURI })} aria-pressed={settings.voiceURI === v.voiceURI}>
+                  {v.name}
+                </button>
+                <button className="icon-btn !h-10 !w-10" onClick={() => previewVoice(v.voiceURI, settings.voiceRate)} aria-label={`Ascolta ${v.name}`}>
+                  <Volume2 size={18} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-fg-muted">
+            Su iPhone puoi scaricare voci più naturali (Premium o Migliorata) da Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano. Poi riapri Drocu.
+          </p>
+        </section>
 
         <section className="mb-6">
           <div className="label mb-2">Colori mappa</div>
@@ -169,7 +227,31 @@ export default function SettingsPanel({ settings, update, status, onClose, onDem
         </section>
 
         <section className="mb-6 space-y-2">
-          <div className="label">Le tue segnalazioni ({loadReports().length} attive)</div>
+          <div className="label">Le tue segnalazioni ({reports.length} attive)</div>
+          {reports.map((r) => (
+            <div key={r.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-2 pl-3">
+              <span style={{ color: ALERT_TONE[r.category] }}>
+                <AlertIcon category={r.category} size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold">{CATEGORY_LABEL[r.category]}</span>
+                <span className="block text-xs text-fg-muted">
+                  {new Date(r.updatedAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  {r.expiresAt ? ` · scade alle ${new Date(r.expiresAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                </span>
+              </span>
+              <button
+                className="icon-btn !h-10 !w-10 !text-bad"
+                onClick={() => {
+                  onRemoveReport(r.id);
+                  setReports(loadReports());
+                }}
+                aria-label={`Elimina ${CATEGORY_LABEL[r.category]}`}
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </button>
+            </div>
+          ))}
           <div className="flex gap-2">
             <button className="btn-ghost flex-1" onClick={download}>Esporta JSON</button>
             <button className="btn-ghost flex-1" onClick={() => fileRef.current?.click()}>Importa JSON</button>

@@ -11,6 +11,32 @@ const mapStyle = (night: boolean) => `https://tiles.openfreemap.org/styles/${nig
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
+/**
+ * Leggibilità in guida: strade più chiare sul fondo scuro, nomi delle vie ben contrastati,
+ * punti di interesse nascosti mentre si naviga (meno rumore visivo).
+ */
+function tuneStyle(m: maplibregl.Map, night: boolean, navigating: boolean) {
+  const layers = (m.getStyle()?.layers ?? []) as { id: string; type: string }[];
+  for (const l of layers) {
+    const id = l.id.toLowerCase();
+    try {
+      if (l.type === 'symbol' && /poi|housenum|aerodrome|airport_label/.test(id)) {
+        m.setLayoutProperty(l.id, 'visibility', navigating ? 'none' : 'visible');
+      }
+      if (l.type === 'symbol' && /highway|road|transportation_name|street|shield/.test(id)) {
+        m.setPaintProperty(l.id, 'text-color', night ? '#E6EAF0' : '#16191F');
+        m.setPaintProperty(l.id, 'text-halo-color', night ? '#07080A' : '#FFFFFF');
+        m.setPaintProperty(l.id, 'text-halo-width', 1.6);
+      }
+      if (night && l.type === 'line' && /motorway|trunk|primary|secondary|tertiary|minor|street|highway|road/.test(id) && !/casing|outline|rail|path|track|bridge_.*casing/.test(id)) {
+        m.setPaintProperty(l.id, 'line-color', /motorway|trunk/.test(id) ? '#737D8F' : /primary|secondary/.test(id) ? '#5A6271' : '#3E4450');
+      }
+    } catch {
+      /* layer con proprietà non modificabili: si lascia com'è */
+    }
+  }
+}
+
 function routesGeoJson(routes: NavRoute[], activeId: string | null): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
@@ -32,6 +58,8 @@ interface Props {
   navigating: boolean;
   night: boolean;
   engine?: 'auto' | '3d' | 'simple';
+  alongM?: number;
+  distToStepM?: number;
   onSelectRoute: (id: string) => void;
   onUserPan: () => void;
 }
@@ -48,6 +76,10 @@ export default function MapView(props: Props) {
   handlers.current = { onSelectRoute, onUserPan };
   const pending = useRef<() => void>(() => {});
   const [mapError, setMapError] = useState('');
+  const nightRef = useRef(night);
+  nightRef.current = night;
+  const navRef = useRef(navigating);
+  navRef.current = navigating;
 
   // creazione mappa
   useEffect(() => {
@@ -95,6 +127,17 @@ export default function MapView(props: Props) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#3E8BFF', 'line-width': 18, 'line-opacity': 0.25, 'line-blur': 6 },
       }, before);
+      m.addSource('traveled', { type: 'geojson', data: EMPTY_FC });
+      m.addLayer(
+        {
+          id: 'routes-traveled',
+          type: 'line',
+          source: 'traveled',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#5B6472', 'line-width': 7, 'line-opacity': 0.9 },
+        },
+        before,
+      );
       m.addLayer({
         id: 'routes-active',
         type: 'line',
@@ -103,6 +146,13 @@ export default function MapView(props: Props) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#3E8BFF', 'line-width': 7 },
       }, before);
+      // il percorso già fatto va sopra quello da fare
+      try {
+        m.moveLayer('routes-traveled', before);
+      } catch {
+        /* niente */
+      }
+      tuneStyle(m, nightRef.current, navRef.current);
       loaded.current = true;
       pending.current();
     };
@@ -180,6 +230,30 @@ export default function MapView(props: Props) {
     m.fitBounds([[bb.west, bb.south], [bb.east, bb.north]], { padding: { top: 120, bottom: Math.round(window.innerHeight * 0.5), left: 30, right: 30 }, duration: 800, bearing: 0, pitch: 0 });
   }, [routes.map((r) => r.id).join(','), navigating]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // meno dettagli inutili quando si naviga
+  useEffect(() => {
+    const m = map.current;
+    if (m && loaded.current) tuneStyle(m, night, navigating);
+  }, [navigating]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // tratto già percorso in grigio (aggiornato ogni ~20 m)
+  const alongStep = Math.floor((props.alongM ?? 0) / 20);
+  useEffect(() => {
+    const m = map.current;
+    const src = m && loaded.current ? (m.getSource('traveled') as GeoJSONSource | undefined) : undefined;
+    if (!src) return;
+    const r = activeRoute;
+    const along = props.alongM ?? 0;
+    if (!r || !navigating || along <= 0) {
+      src.setData(EMPTY_FC);
+      return;
+    }
+    const coords: [number, number][] = [];
+    for (let i = 0; i < r.geometry.length && r.cumulative[i] <= along; i++) coords.push([r.geometry[i].lng, r.geometry[i].lat]);
+    if (vehicle) coords.push([vehicle.lng, vehicle.lat]);
+    src.setData({ type: 'FeatureCollection', features: coords.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] : [] });
+  }, [alongStep, navigating, activeRoute?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // veicolo + follow
   useEffect(() => {
     const m = map.current;
@@ -196,13 +270,17 @@ export default function MapView(props: Props) {
     vehicleMarker.current.setRotation(headingDeg ?? 0);
     if (follow) {
       // zoom che si adatta alla velocità: più veloce = più lontano
-      const zoom = speedKmh > 100 ? 15 : speedKmh > 60 ? 16 : 17;
+      // zoom dinamico: più lontano veloce, più vicino in città e prima di una svolta
+      const base = speedKmh > 110 ? 15 : speedKmh > 80 ? 15.6 : speedKmh > 50 ? 16.3 : 17;
+      const d = props.distToStepM ?? Infinity;
+      const zoom = d < 250 ? Math.max(base, 17.2) : d < 600 ? Math.max(base, 16.4) : base;
       m.easeTo({
         center: [vehicle.lng, vehicle.lat],
         bearing: navigating && headingDeg !== null ? headingDeg : m.getBearing(),
-        pitch: navigating ? 60 : 0,
+        pitch: navigating ? (d < 250 ? 45 : 62) : 0,
         zoom: navigating ? zoom : Math.max(m.getZoom(), 14),
-        duration: 400,
+        duration: navigating ? 900 : 400,
+        easing: (t: number) => t,
         offset: navigating ? [0, 160] : [0, 0],
       });
     }

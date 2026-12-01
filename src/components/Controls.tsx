@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Bike, Car, ChevronUp, Gamepad2, Glasses, Pause, Play, Plus, Settings, SkipBack, Truck, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { Bike, Car, ChevronUp, Flag, Gamepad2, Glasses, Pause, Play, Plus, Settings, Share2, SkipBack, Truck, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import type { AlertCategory, SimState, VehicleProfile } from '../types/navigation';
 import { CATEGORY_LABEL } from '../adapters/sources';
 import { formatDistance, formatDuration } from '../engine/geoMath';
@@ -103,6 +103,9 @@ interface MoreProps {
   simOpen: boolean;
   onToggleSim: () => void;
   onClose: () => void;
+  rallyMode: boolean;
+  onRally: (v: boolean) => void;
+  onShare: () => void;
 }
 
 export function MoreSheet(p: MoreProps) {
@@ -110,7 +113,22 @@ export function MoreSheet(p: MoreProps) {
     <Sheet title="Opzioni di guida" onClose={p.onClose}>
       <div className="label mb-2">Veicolo</div>
       <ProfileSelector value={p.profile} onChange={p.onProfile} />
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <button
+        className={`mt-4 flex w-full items-center gap-3 rounded-2xl p-3 text-left ${p.rallyMode ? 'bg-warn/15 ring-1 ring-warn' : 'bg-white/[0.05]'}`}
+        onClick={() => p.onRally(!p.rallyMode)}
+        role="switch"
+        aria-checked={p.rallyMode}
+      >
+        <Flag size={22} className={p.rallyMode ? 'text-warn' : 'text-fg-muted'} aria-hidden="true" />
+        <span className="flex-1">
+          <span className="block text-[15px] font-semibold">Copilota rally {p.rallyMode ? 'attivo' : 'spento'}</span>
+          <span className="block text-xs text-fg-muted">Legge le curve nei tratti tortuosi: «destra 3 lunga»</span>
+        </span>
+      </button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button className="btn-ghost col-span-2 justify-start" onClick={p.onShare}>
+          <Share2 size={20} aria-hidden="true" /> Condividi orario di arrivo
+        </button>
         <button className="btn-ghost justify-start" onClick={p.onHud}>
           <Glasses size={20} aria-hidden="true" /> HUD parabrezza
         </button>

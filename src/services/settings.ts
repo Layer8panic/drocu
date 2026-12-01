@@ -24,6 +24,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   evStartSocPct: 90,
   showSimulated: false,
   mapEngine: 'auto',
+  voiceURI: '',
+  rallyMode: false,
+  newDriver: false,
+  rainLimits: true,
 };
 
 export function loadSettings(): AppSettings {

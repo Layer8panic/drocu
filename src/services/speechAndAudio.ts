@@ -94,6 +94,27 @@ export interface SpeechItem {
   priority: number; // più alto = più urgente
 }
 
+/** Voci italiane installate sul telefono (su iPhone: Impostazioni > Accessibilità > Contenuto letto > Voci). */
+export function italianVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const all = window.speechSynthesis.getVoices();
+  const it = all.filter((v) => v.lang?.toLowerCase().startsWith('it'));
+  const score = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name) ? 0 : /enhanced|migliorat/i.test(v.name) ? 1 : 2);
+  return it.sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+}
+
+export function previewVoice(uri: string, rate: number) {
+  if (!('speechSynthesis' in window)) return;
+  unlockAudio();
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance('Tra 400 metri autovelox, limite 90. Destra 3 lunga, e sinistra 2 stringe.');
+  u.lang = 'it-IT';
+  u.rate = rate;
+  const v = window.speechSynthesis.getVoices().find((x) => x.voiceURI === uri);
+  if (v) u.voice = v;
+  window.speechSynthesis.speak(u);
+}
+
 export class SpeechQueue {
   private queue: SpeechItem[] = [];
   private speaking = false;
@@ -101,11 +122,25 @@ export class SpeechQueue {
   private voice: SpeechSynthesisVoice | null = null;
   muted = false;
   rate = 1.05;
+  private wanted = '';
+
+  /** Imposta la voce scelta dall'utente (voiceURI). Vuota = la migliore italiana disponibile. */
+  setVoice(uri: string) {
+    this.wanted = uri;
+    if (!this.supported) return;
+    const v = window.speechSynthesis.getVoices().find((x) => x.voiceURI === uri);
+    if (v) this.voice = v;
+  }
 
   constructor(private repeatCooldownMs = 45_000) {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const pick = () => {
         const voices = window.speechSynthesis.getVoices();
+        const chosen = this.wanted ? voices.find((x) => x.voiceURI === this.wanted) : undefined;
+        if (chosen) {
+          this.voice = chosen;
+          return;
+        }
         this.voice =
           voices.find((v) => v.lang === 'it-IT' && /google|enhanced|premium|alice|federica/i.test(v.name)) ??
           voices.find((v) => v.lang?.startsWith('it')) ??

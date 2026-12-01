@@ -7,7 +7,8 @@ import {
 } from '../engine/alertEngine';
 import { bearing, haversine, pointAlong, snapToRoute } from '../engine/geoMath';
 import { planRoutes, loadSpeedLimits, refreshAllAlerts, refreshRouteAlerts, type StatusMap } from '../adapters';
-import { addReport } from '../adapters/localReportsAdapter';
+import { addReport, removeReport } from '../adapters/localReportsAdapter';
+import { computePaceNotes, speechFor, type PaceNote } from '../engine/paceNotes';
 import { DEMO_END, DEMO_START } from '../data/demoRoute';
 import { OverspeedAlarm, SpeechQueue, alertSpeech, beep, unlockAudio } from '../services/speechAndAudio';
 import { ScreenWakeLock } from '../services/wakeLock';
@@ -32,11 +33,15 @@ export interface NavView {
   arrived: boolean;
   offRoute: boolean;
   insights: Insight[];
+  paceNote: (PaceNote & { distanceM: number }) | null;
+  /** segnalazione tua appena superata: "è ancora lì?" */
+  askReport: RouteAlert | null;
+  rainNow: boolean;
 }
 
 const EMPTY_VIEW: NavView = {
   position: null, snapped: null, alongM: 0, speedKmh: 0, limitKmh: null, overspeed: false, nextStep: null,
-  distToStepM: 0, upcoming: [], tutor: null, remainingM: 0, remainingS: 0, etaMs: 0, arrived: false, offRoute: false, insights: [],
+  distToStepM: 0, upcoming: [], tutor: null, remainingM: 0, remainingS: 0, etaMs: 0, arrived: false, offRoute: false, insights: [], paceNote: null, askReport: null, rainNow: false,
 };
 
 export type GpsState = 'off' | 'searching' | 'ok' | 'lost' | 'denied' | 'unavailable' | 'unsupported';
@@ -109,6 +114,10 @@ export function useNavigationSession(settings: AppSettings) {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    speech.current!.setVoice(settings.voiceURI);
+  }, [settings.voiceURI]);
+
+  useEffect(() => {
     speech.current!.muted = settings.muted;
     speech.current!.rate = settings.voiceRate;
     if (settings.muted) speech.current!.clear();
@@ -123,6 +132,11 @@ export function useNavigationSession(settings: AppSettings) {
   const weatherRef = useRef(weather);
   weatherRef.current = weather;
   const servicesRef = useRef<{ alongM: number; name: string }[]>([]);
+  const paceNotes = useMemo(() => (activeRoute && settings.rallyMode ? computePaceNotes(activeRoute) : []), [activeRoute?.id, settings.rallyMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paceRef = useRef(paceNotes);
+  paceRef.current = paceNotes;
+  const saidNotes = useRef(new Set<string>());
+  const askedReports = useRef(new Set<string>());
   const drivingSince = useRef<number | null>(null);
   const saidInsights = useRef(new Set<string>());
 
@@ -233,7 +247,7 @@ export function useNavigationSession(settings: AppSettings) {
       } catch {
         /* si riprova al giro dopo */
       }
-    }, 180_000);
+    }, 60_000);
     return () => clearInterval(t);
   }, [mode, activeRoute?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -313,7 +327,16 @@ export function useNavigationSession(settings: AppSettings) {
       }
 
       const along = snap.distanceAlongM;
-      const limit = speedLimitAt(route, along, s.profile);
+      // pioggia adesso, dove sei (Open-Meteo)
+      const wxNow = weatherRef.current.reduce<WeatherPoint | null>((b, w) => (!b || Math.abs(w.alongM - along) < Math.abs(b.alongM - along) ? w : b), null);
+      const rainNow = !!wxNow && (wxNow.precipMm > 0.2 || wxNow.hazard === 'rain' || wxNow.hazard === 'heavy_rain' || wxNow.hazard === 'thunder' || wxNow.hazard === 'snow');
+      let limit = speedLimitAt(route, along, s.profile);
+      const cls = route.speedLimits.find((x) => along >= x.fromM && along < x.toM)?.roadClass;
+      if (limit !== null && s.profile !== 'truck') {
+        // regole del Codice della Strada che le mappe non conoscono
+        if (s.rainLimits && rainNow) limit = Math.min(limit, cls === 'motorway' ? 110 : cls === 'trunk' ? 90 : limit);
+        if (s.newDriver) limit = Math.min(limit, cls === 'motorway' ? 100 : cls === 'trunk' ? 90 : limit);
+      }
       const overspeed = alarm.current.check(pos.speedKmh, limit, s.speedToleranceKmh, s.muted);
 
       const now = Date.now();
@@ -364,6 +387,30 @@ export function useNavigationSession(settings: AppSettings) {
         speech.current!.say({ key: 'arrived', text: 'Sei arrivato a destinazione', priority: 10 });
       }
 
+      // copilota rally: legge le curve in anticipo (circa 5 secondi prima)
+      let paceNote: NavView['paceNote'] = null;
+      if (s.rallyMode && paceRef.current.length) {
+        const notes = paceRef.current;
+        const idx = notes.findIndex((n) => n.alongM > along - 5);
+        if (idx >= 0) {
+          const n = notes[idx];
+          const d = n.alongM - along;
+          if (d < 500) paceNote = { ...n, distanceM: Math.max(0, d) };
+          const lead = Math.max(70, (pos.speedKmh / 3.6) * 5.5);
+          if (d <= lead && !saidNotes.current.has(n.id)) {
+            const sp = speechFor(notes, idx);
+            sp.ids.forEach((id) => saidNotes.current.add(id));
+            speech.current!.say({ key: `pace-${n.id}`, text: sp.text, priority: 8 });
+          }
+        }
+      }
+
+      // segnalazione tua appena superata: chiedi se c'è ancora
+      const askReport =
+        route.alerts.find(
+          (a) => a.sources.includes('user') && !askedReports.current.has(a.id) && along - a.distanceAlongM > 40 && along - a.distanceAlongM < 400,
+        ) ?? null;
+
       const wx = weatherRef.current;
       const nearWx = wx.reduce<WeatherPoint | null>((b, w) => (!b || Math.abs(w.alongM - along) < Math.abs(b.alongM - along) ? w : b), null);
       const insights = computeInsights({
@@ -400,6 +447,9 @@ export function useNavigationSession(settings: AppSettings) {
       }
 
       setView({
+        paceNote,
+        askReport,
+        rainNow,
         insights,
         position: pos,
         snapped: snap,
@@ -552,6 +602,7 @@ export function useNavigationSession(settings: AppSettings) {
     startGpsWatch(true);
     drivingSince.current = Date.now();
     saidInsights.current.clear();
+    saidNotes.current.clear();
     void enableWake();
   }, [startGpsWatch, enableWake]);
 
@@ -567,6 +618,7 @@ export function useNavigationSession(settings: AppSettings) {
     tutorTracker.current.reset();
     saidSteps.current.clear();
     saidInsights.current.clear();
+    saidNotes.current.clear();
     setSimState((x) => ({ ...x, playing: true }));
     void enableWake();
   }, [stopGps, enableWake]);
@@ -615,6 +667,37 @@ export function useNavigationSession(settings: AppSettings) {
     [view.position, view.snapped, view.limitKmh, lastFix, injectAlerts],
   );
 
+  /** Toglie una tua segnalazione (dal telefono e dal percorso). */
+  const removeMyReport = useCallback((id: string) => {
+    removeReport(id);
+    askedReports.current.add(id);
+    setRoutes((list) => list.map((x) => ({ ...x, alerts: x.alerts.filter((a) => a.id !== id) })));
+  }, []);
+
+  const answerAsk = useCallback(
+    (id: string, stillThere: boolean) => {
+      askedReports.current.add(id);
+      if (!stillThere) removeMyReport(id);
+      setView((v) => ({ ...v, askReport: null }));
+    },
+    [removeMyReport],
+  );
+
+  /** Condivide l'orario di arrivo con il foglio di condivisione di iOS. */
+  const shareEta = useCallback(async () => {
+    const dest = destRef.current;
+    const eta = new Date(view.etaMs || Date.now()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const pos = view.position;
+    const text = `Arrivo a ${dest?.label ?? 'destinazione'} verso le ${eta}.` + (pos ? ` Sono qui: https://maps.apple.com/?ll=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : '');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Il mio arrivo', text });
+      else await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [view.etaMs, view.position]);
+
   /** Simulatore: crea un autovelox mobile 700 m davanti all'auto (Waze + Coyote). */
   const injectTestAlert = useCallback(() => {
     const r = routeRef.current;
@@ -644,6 +727,7 @@ export function useNavigationSession(settings: AppSettings) {
     routes, activeRoute, selectRoute, clearRoutes, plan, planDemo, planning, status, warnings, destination, currentPosition,
     mode, view, startGps, startSim, stop, locate, gps, gpsMessage, lastFix,
     sim, setSim, injectTestAlert, quickReport, wakeActive, wakeSupported: wake.current.supported,
+    removeMyReport, answerAsk, shareEta, paceNotes,
     weather, parked, clearParked: () => {
       try {
         localStorage.removeItem(PARK_KEY);

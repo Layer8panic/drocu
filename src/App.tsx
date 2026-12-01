@@ -4,7 +4,8 @@ import MapView from './components/MapView';
 import PlannerPanel from './components/PlannerPanel';
 import SettingsPanel from './components/SettingsPanel';
 import HudView from './components/HudView';
-import { AlertBanner, InsightStrip, ManeuverCard, SpeedCluster, TutorCard } from './components/Dashboard';
+import { AlertBanner, AskReportCard, InsightStrip, ManeuverCard, PaceNoteChip, SpeedCluster, TutorCard } from './components/Dashboard';
+import { CATEGORY_LABEL } from './adapters/sources';
 import { MoreSheet, NavBottomBar, QuickReport, SimulatorControls } from './components/Controls';
 import { useIsNight, useSettings } from './hooks/useSettings';
 import { useNavigationSession } from './hooks/useNavigationSession';
@@ -27,6 +28,11 @@ export default function App() {
 
   const navigating = nav.mode !== 'idle';
   const v = nav.view;
+
+  // posizione subito all'apertura (su iPhone la prima volta chiede il permesso)
+  useEffect(() => {
+    nav.locate();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // l'audio su iPhone si sblocca solo dopo un tocco
   useEffect(() => {
@@ -77,6 +83,8 @@ export default function App() {
         navigating={navigating}
         night={night}
         engine={settings.mapEngine}
+        alongM={navigating ? v.alongM : 0}
+        distToStepM={navigating ? v.distToStepM : Infinity}
         onSelectRoute={nav.selectRoute}
         onUserPan={() => setFollow(false)}
       />
@@ -118,13 +126,24 @@ export default function App() {
             ) : (
               nextAlert && <AlertBanner alert={nextAlert} distanceM={nextAlert.distanceAlongM - v.alongM} profile={settings.profile} more={ahead.length - 1} />
             )}
+            {v.paceNote && <PaceNoteChip dir={v.paceNote.dir} grade={v.paceNote.grade} short={v.paceNote.short} distanceM={v.paceNote.distanceM} />}
             <InsightStrip insights={v.insights} />
+            {v.askReport && (
+              <AskReportCard
+                label={CATEGORY_LABEL[v.askReport.category]}
+                onYes={() => nav.answerAsk(v.askReport!.id, true)}
+                onNo={() => {
+                  nav.answerAsk(v.askReport!.id, false);
+                  setToast('Segnalazione tolta');
+                }}
+              />
+            )}
           </div>
 
           <div className="mt-auto space-y-2">
             <div className="flex items-end justify-between gap-2">
               <div className="pointer-events-auto">
-                <SpeedCluster speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} />
+                <SpeedCluster speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} rain={v.rainNow && settings.rainLimits} />
               </div>
               {!follow && (
                 <button className="glass pointer-events-auto flex h-14 items-center gap-2 px-4 text-[15px] font-semibold" onClick={() => setFollow(true)}>
@@ -185,6 +204,12 @@ export default function App() {
           simOpen={simOpen}
           onToggleSim={() => setSimOpen((s) => !s)}
           onClose={() => setShowMore(false)}
+          rallyMode={settings.rallyMode}
+          onRally={(r) => update({ rallyMode: r })}
+          onShare={async () => {
+            const ok = await nav.shareEta();
+            if (ok) setShowMore(false);
+          }}
         />
       )}
       {showReport && (
@@ -208,6 +233,7 @@ export default function App() {
             setShowSettings(false);
             void nav.planDemo();
           }}
+          onRemoveReport={nav.removeMyReport}
         />
       )}
 

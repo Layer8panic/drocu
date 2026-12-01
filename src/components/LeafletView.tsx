@@ -18,6 +18,9 @@ interface Props {
   follow: boolean;
   navigating: boolean;
   night: boolean;
+  alongM?: number;
+  distToStepM?: number;
+  engine?: 'auto' | '3d' | 'simple';
   onSelectRoute: (id: string) => void;
   onUserPan: () => void;
 }

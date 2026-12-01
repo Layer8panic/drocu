@@ -205,6 +205,14 @@ export interface AppSettings {
   showSimulated: boolean;
   /** auto = 3D se il telefono lo regge, altrimenti semplice */
   mapEngine: 'auto' | '3d' | 'simple';
+  /** voce scelta (voiceURI di speechSynthesis), vuota = automatica */
+  voiceURI: string;
+  /** copilota rally nei tratti tortuosi */
+  rallyMode: boolean;
+  /** limiti neopatentati (primi 3 anni): 100 autostrada, 90 extraurbane principali */
+  newDriver: boolean;
+  /** limiti ridotti con pioggia (art. 142 CdS): 110 autostrada, 90 extraurbane principali */
+  rainLimits: boolean;
 }
 
 export type NavMode = 'idle' | 'gps' | 'sim';
