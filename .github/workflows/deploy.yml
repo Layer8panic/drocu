@@ -42,6 +42,16 @@ jobs:
       - name: Pagina 404 di riserva
         run: cp dist/index.html dist/404.html
 
+      # Se Pages è impostato su "Deploy from a branch" servirebbe il sorgente non compilato
+      # (pagina bianca). Qui lo si passa a "GitHub Actions"; se il token non può, si prosegue.
+      - name: Imposta Pages su GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/${{ github.repository }}/pages" -f build_type=workflow \
+            || gh api -X POST "repos/${{ github.repository }}/pages" -f build_type=workflow \
+            || echo "::warning::Imposta a mano Settings > Pages > Source = GitHub Actions"
+
       - name: Configura Pages
         uses: actions/configure-pages@v5
 
