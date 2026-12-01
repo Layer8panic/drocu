@@ -15,7 +15,19 @@
     <title>Drocu – Meta Navigatore</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p style="color:#94a3b8;font:16px sans-serif;padding:24px">Caricamento Drocu…</p></div>
+    <script>
+      window.__drocuErr = function (m) {
+        var el = document.getElementById('fatal') || document.createElement('pre');
+        el.id = 'fatal';
+        el.style.cssText = 'position:fixed;inset:0;z-index:9999;margin:0;padding:16px;background:#111;color:#fca5a5;font:13px/1.4 monospace;white-space:pre-wrap;overflow:auto';
+        el.textContent = 'Drocu: errore\n\n' + m;
+        document.body.appendChild(el);
+      };
+      window.addEventListener('error', function (e) {
+        window.__drocuErr((e.message || 'errore') + '\n' + (e.filename || (e.target && (e.target.src || e.target.href)) || '') + '\n' + ((e.error && e.error.stack) || ''));
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
