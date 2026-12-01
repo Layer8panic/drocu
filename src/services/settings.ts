@@ -4,7 +4,7 @@ const KEY = 'drocu.settings.v1';
 
 const ALL_SOURCES: SourceId[] = [
   'osm', 'osrm', 'ors', 'nominatim', 'tomtom', 'here', 'waze', 'google', 'apple',
-  'radarbot', 'coyote', 'scdb', 'abrp', 'user', 'demo',
+  'radarbot', 'coyote', 'scdb', 'abrp', 'meteo', 'user', 'demo',
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {

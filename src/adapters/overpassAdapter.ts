@@ -294,3 +294,23 @@ out body 300;`;
       };
     });
 }
+
+/** Aree di servizio e di sosta reali lungo il percorso (per il consiglio di pausa). */
+export async function fetchServiceAreas(route: NavRoute, ctx: AdapterContext): Promise<{ coordinates: LatLng; name: string }[]> {
+  const poly = aroundPolyline([route], route.distanceM > 200_000 ? 2000 : 800);
+  const q = `[out:json][timeout:20];
+(
+  node["highway"~"^(services|rest_area)$"](around:400,${poly});
+  way["highway"~"^(services|rest_area)$"](around:400,${poly});
+);
+out center tags 80;`;
+  const data = await overpass(q, ctx);
+  return data.elements
+    .map((e) => {
+      const c = e.type === 'way' ? (e as OsmElement & { center?: { lat: number; lon: number } }).center : e.lat !== undefined ? { lat: e.lat, lon: e.lon as number } : undefined;
+      if (!c) return null;
+      const kind = e.tags?.highway === 'services' ? 'Area di servizio' : 'Area di sosta';
+      return { coordinates: { lat: c.lat, lng: c.lon }, name: e.tags?.name ? `${kind} ${e.tags.name}` : kind };
+    })
+    .filter((x): x is { coordinates: LatLng; name: string } => !!x);
+}

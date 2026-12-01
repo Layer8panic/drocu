@@ -21,6 +21,7 @@ export type SourceId =
   | 'coyote'
   | 'scdb'
   | 'abrp'
+  | 'meteo'
   | 'user'
   | 'demo';
 

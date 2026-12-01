@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Clock, FlaskConical, LocateFixed, MapPin, Navigation, Search, Settings, X } from 'lucide-react';
+import { ArrowLeft, Car, Clock, CloudSun, LocateFixed, MapPin, Navigation, Search, Settings, X } from 'lucide-react';
 import type { AppSettings, LatLng, NavRoute } from '../types/navigation';
 import type { GeocodeResult } from '../adapters/types';
 import { nominatimAdapter } from '../adapters';
@@ -8,6 +8,7 @@ import { formatDistance, formatDuration } from '../engine/geoMath';
 import { SourceBadges } from './Dashboard';
 import { ALERT_TONE, AlertIcon } from './icons';
 import type { NavigationSession } from '../hooks/useNavigationSession';
+import { weatherSummary } from '../services/weather';
 
 /* ---------------- cronologia destinazioni ---------------- */
 
@@ -142,7 +143,7 @@ function Row({ icon, title, subtitle, onClick, accent }: { icon: ReactNode; titl
 
 /* ---------------- card percorso ---------------- */
 
-function RouteCard({ r, active, onClick, profile }: { r: NavRoute; active: boolean; onClick: () => void; profile: AppSettings['profile'] }) {
+function RouteCard({ r, active, onClick, profile, weather }: { r: NavRoute; active: boolean; onClick: () => void; profile: AppSettings['profile']; weather: string | null }) {
   const counts = r.alerts.reduce<Partial<Record<NavRoute['alerts'][number]['category'], number>>>((acc, a) => {
     if (a.category !== 'tutor_end') acc[a.category] = (acc[a.category] ?? 0) + 1;
     return acc;
@@ -164,6 +165,11 @@ function RouteCard({ r, active, onClick, profile }: { r: NavRoute; active: boole
       <div className={`mt-1 text-[13px] font-medium ${delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
         {r.trafficDelayS > 60 ? `+${formatDuration(r.trafficDelayS)} di traffico` : r.trafficSources.length ? 'Traffico scorrevole' : 'Traffico non disponibile'}
       </div>
+      {weather && (
+        <div className="mt-1 flex items-center gap-1.5 text-[13px] text-fg-muted">
+          <CloudSun size={14} aria-hidden="true" /> {weather}
+        </div>
+      )}
       {Object.keys(counts).length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {(Object.entries(counts) as [keyof typeof ALERT_TONE, number][]).map(([c, n]) => (
@@ -231,10 +237,25 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
         </button>
       </div>
 
-      {!hasRoutes && (
-        <div className="pointer-events-auto mt-2 flex gap-2">
-          <button className="glass flex min-h-[44px] items-center gap-2 px-4 text-[14px] text-fg-muted" onClick={() => void nav.planDemo()}>
-            <FlaskConical size={16} aria-hidden="true" /> Percorso demo
+      {!hasRoutes && nav.parked && (
+        <div className="glass pointer-events-auto mt-2 flex items-center gap-3 p-2 pl-3">
+          <Car size={20} className="text-accent" aria-hidden="true" />
+          <button
+            className="min-w-0 flex-1 text-left"
+            onClick={() => {
+              const p = nav.parked!;
+              const s: Suggestion = { title: 'La tua auto', subtitle: p.label, label: 'La tua auto', coordinates: p.coordinates };
+              setDest(s);
+              void go(s);
+            }}
+          >
+            <div className="text-[14px] font-semibold">Torna all’auto</div>
+            <div className="truncate text-[12px] text-fg-muted">
+              Parcheggiata alle {new Date(nav.parked.time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · {nav.parked.label}
+            </div>
+          </button>
+          <button className="icon-btn !h-9 !w-9" onClick={nav.clearParked} aria-label="Dimentica auto parcheggiata">
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -288,7 +309,14 @@ export default function PlannerPanel({ nav, settings, onOpenSettings }: Props) {
               ))}
               <div className="space-y-2">
                 {nav.routes.map((r) => (
-                  <RouteCard key={r.id} r={r} active={r.id === nav.activeRoute?.id} onClick={() => nav.selectRoute(r.id)} profile={settings.profile} />
+                  <RouteCard
+                    key={r.id}
+                    r={r}
+                    active={r.id === nav.activeRoute?.id}
+                    onClick={() => nav.selectRoute(r.id)}
+                    profile={settings.profile}
+                    weather={r.id === nav.activeRoute?.id ? weatherSummary(nav.weather) : null}
+                  />
                 ))}
               </div>
               <div className="mt-3 flex gap-2">

@@ -22,13 +22,14 @@ export const SOURCES: Record<SourceId, SourceInfo> = {
   coyote: { id: 'coyote', label: 'Coyote', kind: 'model', specialty: 'Avvisi con indice di affidabilità da conferme utenti', color: '#e11d48' },
   scdb: { id: 'scdb', label: 'Sygic + SCDB', kind: 'model', specialty: 'Postazioni fisse verificate e telecamere semaforiche', color: '#22c55e' },
   abrp: { id: 'abrp', label: 'ABRP', kind: 'model', specialty: 'Consumo EV, dislivello, colonnine', color: '#10b981' },
+  meteo: { id: 'meteo', label: 'Open-Meteo', kind: 'live', specialty: 'Meteo reale lungo il percorso all\'ora di passaggio', color: '#64D2FF' },
   user: { id: 'user', label: 'Tu', kind: 'local', specialty: 'Le tue segnalazioni (scadono da sole)', color: '#facc15' },
   demo: { id: 'demo', label: 'Demo', kind: 'model', specialty: 'Tracciato dimostrativo', color: '#c084fc' },
 };
 
 export const SOURCE_ORDER: SourceId[] = [
   'osm', 'osrm', 'nominatim', 'ors', 'tomtom', 'here', 'waze', 'google', 'apple',
-  'radarbot', 'coyote', 'scdb', 'abrp', 'user',
+  'radarbot', 'coyote', 'scdb', 'abrp', 'meteo', 'user',
 ];
 
 export const CATEGORY_LABEL: Record<AlertCategory, string> = {

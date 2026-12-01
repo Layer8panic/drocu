@@ -3,6 +3,8 @@ import { CATEGORY_LABEL, SOURCES } from '../adapters/sources';
 import { limitFor } from '../engine/alertEngine';
 import { formatDistance } from '../engine/geoMath';
 import { ALERT_TONE, AlertIcon, LaneArrow, ManeuverIcon } from './icons';
+import { ChevronsDown, CloudRain, Coffee, Gauge, Moon, Sun } from 'lucide-react';
+import type { Insight } from '../engine/insights';
 
 export function SourceBadges({ sources, max = 4 }: { sources: SourceId[]; max?: number }) {
   const list = sources.filter((s) => s !== 'demo');
@@ -133,6 +135,32 @@ function Metric({ value, label, color }: { value: string; label: string; color?:
         {value}
       </div>
       <div className="mt-1 text-[11px] font-medium uppercase tracking-[0.06em] text-fg-muted">{label}</div>
+    </div>
+  );
+}
+
+const INSIGHT_ICON = { curve: Gauge, limit: ChevronsDown, sun: Sun, weather: CloudRain, break: Coffee, night: Moon } as const;
+const SEVERITY_TONE = { 1: '#A3ACB9', 2: '#FF9F0A', 3: '#FF453A' } as const;
+
+/** Copilota: curve, limite in arrivo, sole, meteo, pausa. */
+export function InsightStrip({ insights }: { insights: Insight[] }) {
+  if (!insights.length) return null;
+  return (
+    <div className="space-y-1.5">
+      {insights.slice(0, 2).map((i) => {
+        const Icon = INSIGHT_ICON[i.kind];
+        const tone = SEVERITY_TONE[i.severity];
+        return (
+          <div key={i.id} className="glass animate-slideUp flex items-center gap-3 !rounded-2xl px-3 py-2.5" role="status">
+            <Icon size={20} style={{ color: tone }} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-semibold">{i.title}</div>
+              {i.detail && <div className="truncate text-[12px] text-fg-muted">{i.detail}</div>}
+            </div>
+            {i.distanceM !== undefined && <span className="num text-[15px] font-semibold" style={{ color: tone }}>{formatDistance(i.distanceM)}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 }

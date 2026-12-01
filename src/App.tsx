@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Crosshair, LocateFixed } from 'lucide-react';
+import { Crosshair, Info, LocateFixed } from 'lucide-react';
 import MapView from './components/MapView';
 import PlannerPanel from './components/PlannerPanel';
 import SettingsPanel from './components/SettingsPanel';
 import HudView from './components/HudView';
-import { AlertBanner, ManeuverCard, SpeedCluster, TutorCard } from './components/Dashboard';
+import { AlertBanner, InsightStrip, ManeuverCard, SpeedCluster, TutorCard } from './components/Dashboard';
 import { MoreSheet, NavBottomBar, QuickReport, SimulatorControls } from './components/Controls';
 import { useIsNight, useSettings } from './hooks/useSettings';
 import { useNavigationSession } from './hooks/useNavigationSession';
@@ -23,6 +23,7 @@ export default function App() {
   const [simOpen, setSimOpen] = useState(true);
   const [audioReady, setAudioReady] = useState(isAudioUnlocked());
   const [toast, setToast] = useState('');
+  const [credits, setCredits] = useState(false);
 
   const navigating = nav.mode !== 'idle';
   const v = nav.view;
@@ -117,6 +118,7 @@ export default function App() {
             ) : (
               nextAlert && <AlertBanner alert={nextAlert} distanceM={nextAlert.distanceAlongM - v.alongM} profile={settings.profile} more={ahead.length - 1} />
             )}
+            <InsightStrip insights={v.insights} />
           </div>
 
           <div className="mt-auto space-y-2">
@@ -196,7 +198,34 @@ export default function App() {
           }}
         />
       )}
-      {showSettings && <SettingsPanel settings={settings} update={update} status={nav.status} onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <SettingsPanel
+          settings={settings}
+          update={update}
+          status={nav.status}
+          onClose={() => setShowSettings(false)}
+          onDemo={() => {
+            setShowSettings(false);
+            void nav.planDemo();
+          }}
+        />
+      )}
+
+      {/* crediti mappa: obbligatori per licenza, ma in un'icona discreta */}
+      <button
+        className="absolute z-10 flex h-7 w-7 items-center justify-center rounded-full bg-black/40 text-fg-dim"
+        style={{ left: 'calc(var(--safe-left) + 6px)', bottom: navigating ? 'auto' : 'calc(var(--safe-bottom) + 6px)', top: navigating ? '45%' : 'auto' }}
+        onClick={() => setCredits((c) => !c)}
+        aria-label="Crediti mappa"
+        aria-expanded={credits}
+      >
+        <Info size={14} aria-hidden="true" />
+      </button>
+      {credits && (
+        <div className="glass absolute z-20 max-w-[280px] p-3 text-[12px] text-fg-muted" style={{ left: 'calc(var(--safe-left) + 40px)', bottom: 'calc(var(--safe-bottom) + 6px)' }} onClick={() => setCredits(false)}>
+          Mappa © <a className="text-accent" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · OpenFreeMap · OpenMapTiles. Meteo Open-Meteo. Percorsi OSRM.
+        </div>
+      )}
 
       {!audioReady && navigating && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 rounded-full bg-black/80 px-4 py-2 text-[13px] text-fg">

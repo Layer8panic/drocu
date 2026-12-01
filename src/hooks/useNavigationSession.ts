@@ -11,6 +11,9 @@ import { addReport } from '../adapters/localReportsAdapter';
 import { DEMO_END, DEMO_START } from '../data/demoRoute';
 import { OverspeedAlarm, SpeechQueue, alertSpeech, beep, unlockAudio } from '../services/speechAndAudio';
 import { ScreenWakeLock } from '../services/wakeLock';
+import { routeWeather, type WeatherPoint } from '../services/weather';
+import { computeInsights, findCurves, type Insight } from '../engine/insights';
+import { fetchServiceAreas } from '../adapters/overpassAdapter';
 
 export interface NavView {
   position: GeoPosition | null;
@@ -28,11 +31,12 @@ export interface NavView {
   etaMs: number;
   arrived: boolean;
   offRoute: boolean;
+  insights: Insight[];
 }
 
 const EMPTY_VIEW: NavView = {
   position: null, snapped: null, alongM: 0, speedKmh: 0, limitKmh: null, overspeed: false, nextStep: null,
-  distToStepM: 0, upcoming: [], tutor: null, remainingM: 0, remainingS: 0, etaMs: 0, arrived: false, offRoute: false,
+  distToStepM: 0, upcoming: [], tutor: null, remainingM: 0, remainingS: 0, etaMs: 0, arrived: false, offRoute: false, insights: [],
 };
 
 export type GpsState = 'off' | 'searching' | 'ok' | 'lost' | 'denied' | 'unavailable' | 'unsupported';
@@ -40,6 +44,22 @@ export type GpsState = 'off' | 'searching' | 'ok' | 'lost' | 'denied' | 'unavail
 export interface Destination {
   label: string;
   coordinates: LatLng;
+}
+
+export interface ParkedCar {
+  coordinates: LatLng;
+  time: number;
+  label: string;
+}
+
+const PARK_KEY = 'drocu.parked.v1';
+export function loadParked(): ParkedCar | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PARK_KEY) ?? 'null') as ParkedCar | null;
+    return p && Date.now() - p.time < 3 * 24 * 3600_000 ? p : null;
+  } catch {
+    return null;
+  }
 }
 
 const LOOKAHEAD_M = 2500;
@@ -58,6 +78,8 @@ export function useNavigationSession(settings: AppSettings) {
   const [destination, setDestination] = useState<Destination | null>(null);
   const [sim, setSimState] = useState<SimState>({ playing: false, playback: 1, targetSpeedKmh: 50, followLimit: true, overLimitKmh: 0 });
   const [wakeActive, setWakeActive] = useState(false);
+  const [weather, setWeather] = useState<WeatherPoint[]>([]);
+  const [parked, setParked] = useState<ParkedCar | null>(loadParked);
 
   const activeRoute = useMemo(() => routes.find((r) => r.id === activeId) ?? null, [routes, activeId]);
 
@@ -95,6 +117,14 @@ export function useNavigationSession(settings: AppSettings) {
   const tutorSections = useMemo(() => (activeRoute ? findTutorSections(activeRoute.alerts) : []), [activeRoute]);
   const tutorSectionsRef = useRef(tutorSections);
   tutorSectionsRef.current = tutorSections;
+  const curves = useMemo(() => (activeRoute ? findCurves(activeRoute) : []), [activeRoute?.id, activeRoute?.speedLimits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const curvesRef = useRef(curves);
+  curvesRef.current = curves;
+  const weatherRef = useRef(weather);
+  weatherRef.current = weather;
+  const servicesRef = useRef<{ alongM: number; name: string }[]>([]);
+  const drivingSince = useRef<number | null>(null);
+  const saidInsights = useRef(new Set<string>());
 
   /* ------------------------------------------------------------------ */
   /* Pianificazione                                                      */
@@ -207,6 +237,46 @@ export function useNavigationSession(settings: AppSettings) {
     return () => clearInterval(t);
   }, [mode, activeRoute?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // meteo reale lungo il percorso selezionato, aggiornato ogni 15 minuti
+  useEffect(() => {
+    setWeather([]);
+    if (!activeRoute || !settingsRef.current.enabledSources.meteo) return;
+    const ctrl = new AbortController();
+    const load = () =>
+      routeWeather(activeRoute, Date.now(), ctrl.signal)
+        .then((w) => {
+          if (ctrl.signal.aborted) return;
+          setWeather(w);
+          setStatus((s) => ({ ...s, meteo: { id: 'meteo', state: 'live', count: w.length } }));
+        })
+        .catch(() => setStatus((s) => ({ ...s, meteo: { id: 'meteo', state: 'error', message: 'Meteo non raggiungibile' } })));
+    void load();
+    const t = setInterval(load, 15 * 60_000);
+    return () => {
+      ctrl.abort();
+      clearInterval(t);
+    };
+  }, [activeRoute?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // aree di servizio reali (per il consiglio di pausa), solo quando si parte
+  useEffect(() => {
+    servicesRef.current = [];
+    if (mode === 'idle' || !activeRoute || activeRoute.isDemo || activeRoute.distanceM < 40_000) return;
+    const ctrl = new AbortController();
+    fetchServiceAreas(activeRoute, { settings: settingsRef.current, signal: ctrl.signal })
+      .then((list) => {
+        servicesRef.current = list
+          .map((s) => {
+            const snap = snapToRoute(s.coordinates, activeRoute.geometry, activeRoute.cumulative);
+            return snap && snap.offRouteM < 600 ? { alongM: snap.distanceAlongM, name: s.name } : null;
+          })
+          .filter((x): x is { alongM: number; name: string } => !!x)
+          .sort((a, b) => a.alongM - b.alongM);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [mode, activeRoute?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* ------------------------------------------------------------------ */
   /* Elaborazione di una posizione (GPS o simulata)                      */
   /* ------------------------------------------------------------------ */
@@ -294,7 +364,43 @@ export function useNavigationSession(settings: AppSettings) {
         speech.current!.say({ key: 'arrived', text: 'Sei arrivato a destinazione', priority: 10 });
       }
 
+      const wx = weatherRef.current;
+      const nearWx = wx.reduce<WeatherPoint | null>((b, w) => (!b || Math.abs(w.alongM - along) < Math.abs(b.alongM - along) ? w : b), null);
+      const insights = computeInsights({
+        route,
+        alongM: along,
+        speedKmh: pos.speedKmh,
+        headingDeg: snap.routeBearingDeg,
+        position: pos,
+        profile: s.profile,
+        nowMs: Date.now(),
+        drivingSinceMs: simulated ? null : drivingSince.current,
+        curves: curvesRef.current,
+        weather: wx,
+        services: servicesRef.current,
+        weatherHasCloud: !!nearWx && nearWx.code >= 3,
+      });
+      for (const ins of insights) {
+        if (ins.speech && !saidInsights.current.has(ins.id)) {
+          saidInsights.current.add(ins.id);
+          speech.current!.say({ key: `ins-${ins.id}`, text: ins.speech, priority: ins.severity === 3 ? 9 : 6 });
+        }
+      }
+
+      // auto parcheggiata: si salva da sola all'arrivo (solo guida reale)
+      if (arrived && !simulated && !saidSteps.current.has('parked')) {
+        saidSteps.current.add('parked');
+        const p: ParkedCar = { coordinates: { lat: pos.lat, lng: pos.lng }, time: Date.now(), label: destRef.current?.label ?? 'Destinazione' };
+        try {
+          localStorage.setItem(PARK_KEY, JSON.stringify(p));
+        } catch {
+          /* niente storage */
+        }
+        setParked(p);
+      }
+
       setView({
+        insights,
         position: pos,
         snapped: snap,
         alongM: along,
@@ -444,6 +550,8 @@ export function useNavigationSession(settings: AppSettings) {
     planner.current.reset();
     tutorTracker.current.reset();
     startGpsWatch(true);
+    drivingSince.current = Date.now();
+    saidInsights.current.clear();
     void enableWake();
   }, [startGpsWatch, enableWake]);
 
@@ -458,6 +566,7 @@ export function useNavigationSession(settings: AppSettings) {
     planner.current.reset();
     tutorTracker.current.reset();
     saidSteps.current.clear();
+    saidInsights.current.clear();
     setSimState((x) => ({ ...x, playing: true }));
     void enableWake();
   }, [stopGps, enableWake]);
@@ -535,6 +644,14 @@ export function useNavigationSession(settings: AppSettings) {
     routes, activeRoute, selectRoute, clearRoutes, plan, planDemo, planning, status, warnings, destination, currentPosition,
     mode, view, startGps, startSim, stop, locate, gps, gpsMessage, lastFix,
     sim, setSim, injectTestAlert, quickReport, wakeActive, wakeSupported: wake.current.supported,
+    weather, parked, clearParked: () => {
+      try {
+        localStorage.removeItem(PARK_KEY);
+      } catch {
+        /* niente */
+      }
+      setParked(null);
+    },
   };
 }
 

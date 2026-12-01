@@ -39,7 +39,7 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
 
   useEffect(() => {
     if (!box.current) return;
-    const m = L.map(box.current, { zoomControl: false, attributionControl: true, zoomSnap: 0.25, inertia: true }).setView([43.78, 11.25], 11);
+    const m = L.map(box.current, { zoomControl: false, attributionControl: false, zoomSnap: 0.25, inertia: true }).setView([43.78, 11.25], 11);
     tiles.current = L.tileLayer(TILE_URL, {
       maxZoom: 19,
       className: 'osm-tiles',

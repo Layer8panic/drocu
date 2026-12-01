@@ -60,7 +60,7 @@ export default function MapView(props: Props) {
       maxPitch: 70,
       center: [11.25, 43.78],
       zoom: 11,
-      attributionControl: { compact: true },
+      attributionControl: false,
       dragRotate: true,
       pitchWithRotate: true,
       });

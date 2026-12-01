@@ -18,6 +18,7 @@ interface Props {
   update: (p: Partial<AppSettings>) => void;
   status: StatusMap;
   onClose: () => void;
+  onDemo: () => void;
 }
 
 function Slider({ label, value, min, max, step, unit, onChange }: { label: string; value: number; min: number; max: number; step: number; unit: string; onChange: (v: number) => void }) {
@@ -34,7 +35,7 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
   );
 }
 
-export default function SettingsPanel({ settings, update, status, onClose }: Props) {
+export default function SettingsPanel({ settings, update, status, onClose, onDemo }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const toggle = (id: SourceId) => update({ enabledSources: { ...settings.enabledSources, [id]: !settings.enabledSources[id] } });
@@ -191,6 +192,14 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
             }}
           />
           {note && <div className="text-sm font-semibold">{note}</div>}
+        </section>
+
+        <section className="mb-6 space-y-2">
+          <div className="label">Prova senza muoverti</div>
+          <button className="btn-ghost w-full" onClick={onDemo}>
+            Apri il percorso di prova (Firenze → Barberino)
+          </button>
+          <p className="text-xs text-fg-muted">Serve per provare voce, Tutor e avvisi con il simulatore. Contiene dati di esempio.</p>
         </section>
 
         <p className="pb-6 text-xs text-fg-dim">
