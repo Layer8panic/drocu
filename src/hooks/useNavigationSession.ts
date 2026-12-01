@@ -6,7 +6,7 @@ import {
   AnnouncementPlanner, TutorTracker, alertsAhead, findTutorSections, projectAlertsOnRoute, speedLimitAt,
 } from '../engine/alertEngine';
 import { bearing, haversine, pointAlong, snapToRoute } from '../engine/geoMath';
-import { planRoutes, loadSpeedLimits, refreshRouteAlerts, type StatusMap } from '../adapters';
+import { planRoutes, loadSpeedLimits, refreshAllAlerts, refreshRouteAlerts, type StatusMap } from '../adapters';
 import { addReport } from '../adapters/localReportsAdapter';
 import { DEMO_END, DEMO_START } from '../data/demoRoute';
 import { OverspeedAlarm, SpeechQueue, alertSpeech, beep, unlockAudio } from '../services/speechAndAudio';
@@ -123,6 +123,18 @@ export function useNavigationSession(settings: AppSettings) {
         setStatus(res.status);
         setWarnings(res.warnings);
         applyPlan(res.routes, keepMode);
+        // fonti lente (Overpass, TomTom, HERE): completa in background senza bloccare
+        const slow = Object.values(res.status).some((st) => st?.state === 'error' && /lento/.test(st.message ?? ''));
+        if (slow && !demo) {
+          refreshAllAlerts(res.routes, settingsRef.current, ctrl.signal)
+            .then((upd) => {
+              if (ctrl.signal.aborted) return;
+              const byId = new Map(upd.routes.map((r) => [r.id, r]));
+              setRoutes((list) => list.map((x) => (byId.has(x.id) ? { ...x, alerts: byId.get(x.id)!.alerts } : x)));
+              setStatus((s) => ({ ...s, ...upd.status }));
+            })
+            .catch(() => {});
+        }
       } finally {
         if (!ctrl.signal.aborted) setPlanning(false);
       }

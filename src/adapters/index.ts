@@ -118,7 +118,23 @@ export async function enrich(route: NavRoute, ctx: AdapterContext): Promise<NavR
   return r;
 }
 
-export async function fetchAreaAlerts(routes: NavRoute[], ctx: AdapterContext, status: StatusMap): Promise<RoadAlert[]> {
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new AdapterError('osm', `${label}: lento, completo in background`, 'timeout')), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+export async function fetchAreaAlerts(routes: NavRoute[], ctx: AdapterContext, status: StatusMap, maxWaitMs = 0): Promise<RoadAlert[]> {
   const s = ctx.settings;
   const isDemo = routes.every((r) => r.isDemo);
   const res = await Promise.all(
@@ -127,11 +143,12 @@ export async function fetchAreaAlerts(routes: NavRoute[], ctx: AdapterContext, s
       .filter((a) => !isDemo || a.id === 'user')
       .map(async (a) => {
         try {
-          const list = await a.fetchAreaAlerts!(routes, ctx);
-          setStatus(status, a.id, { state: a.id === 'user' ? 'live' : 'live', count: list.length });
+          const p = a.fetchAreaAlerts!(routes, ctx);
+          const list = maxWaitMs > 0 ? await withTimeout(p, maxWaitMs, a.id) : await p;
+          setStatus(status, a.id, { state: 'live', count: list.length });
           return list;
         } catch (e) {
-          setStatus(status, a.id, { state: 'error', message: `${errMsg(e)} → uso i dati di riserva` });
+          setStatus(status, a.id, { state: 'error', message: errMsg(e) });
           return [];
         }
       }),
@@ -193,7 +210,8 @@ export async function planRoutes(
   }
   routes = routes.slice(0, 4);
 
-  const area = await fetchAreaAlerts(routes, ctx, status);
+  // max 6 s di attesa: i percorsi compaiono subito, gli avvisi lenti arrivano dopo (refreshAllAlerts)
+  const area = await fetchAreaAlerts(routes, ctx, status, 6000);
   routes = await Promise.all(routes.map((r) => collectAlertsForRoute(r, area, ctx, status)));
   routes = await Promise.all(routes.map((r) => enrich(r, ctx)));
   for (const r of routes) for (const t of r.trafficSources) if (t !== 'demo') setStatus(status, t, { state: t === 'google' ? 'model' : 'live' });
@@ -207,6 +225,15 @@ export async function loadSpeedLimits(route: NavRoute, settings: AppSettings, si
   if (route.isDemo || !overpassAdapter.isAvailable(settings)) return route;
   const spans = await overpassAdapter.fetchSpeedLimits!(route, { settings, signal });
   return { ...route, speedLimits: mergeSpeedLimits(route.speedLimits, spans) };
+}
+
+/** Ricarica gli avvisi di tutti i percorsi senza limite di attesa (dopo una pianificazione veloce). */
+export async function refreshAllAlerts(routes: NavRoute[], settings: AppSettings, signal?: AbortSignal): Promise<{ routes: NavRoute[]; status: StatusMap }> {
+  const ctx: AdapterContext = { settings, signal };
+  const status: StatusMap = {};
+  const area = await fetchAreaAlerts(routes, ctx, status);
+  const updated = await Promise.all(routes.map((r) => collectAlertsForRoute(r, area, ctx, status)));
+  return { routes: rankRoutes(updated, { alertPenaltyS: settings.alertPenaltyS }), status };
 }
 
 /** Aggiornamento periodico degli avvisi durante la guida. */

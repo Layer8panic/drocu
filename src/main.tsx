@@ -3,6 +3,10 @@ import ReactDOM from 'react-dom/client';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './index.css';
 import App from './App';
+import { registerSW } from 'virtual:pwa-register';
+
+// nuova versione pubblicata: si aggiorna da sola senza restare sulla vecchia cache
+registerSW({ immediate: true });
 
 // Se qualcosa si rompe mostra l'errore invece di una pagina vuota
 function showFatal(msg: string) {

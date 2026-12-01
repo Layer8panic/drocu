@@ -25,21 +25,34 @@ interface OverpassResponse {
 }
 
 async function overpass(query: string, ctx: AdapterContext): Promise<OverpassResponse> {
-  let lastErr: unknown;
-  for (const url of ENDPOINTS) {
-    try {
-      return await fetchJson<OverpassResponse>(url, {
-        source: 'osm',
-        init: { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
-        timeoutMs: 30000,
-        cacheTtlMs: 30 * 60_000,
-        signal: ctx.signal,
-      });
-    } catch (e) {
-      lastErr = e;
-    }
+  // tutti gli endpoint in parallelo: vince il primo che risponde, gli altri vengono annullati
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  ctx.signal?.addEventListener('abort', onAbort);
+  const attempts = ENDPOINTS.map((url) =>
+    fetchJson<OverpassResponse>(url, {
+      source: 'osm',
+      init: { method: 'POST', body: `data=${encodeURIComponent(query)}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
+      timeoutMs: 20000,
+      cacheTtlMs: 30 * 60_000,
+      signal: ctrl.signal,
+    }),
+  );
+  try {
+    return await new Promise<OverpassResponse>((resolve, reject) => {
+      let failed = 0;
+      let lastErr: unknown;
+      for (const a of attempts) {
+        a.then(resolve, (e) => {
+          lastErr = e;
+          if (++failed === attempts.length) reject(lastErr);
+        });
+      }
+    });
+  } finally {
+    ctrl.abort();
+    ctx.signal?.removeEventListener('abort', onAbort);
   }
-  throw lastErr;
 }
 
 /** Polilinea semplificata per il filtro (around:r, lat,lon, lat,lon, ...). */
