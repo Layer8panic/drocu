@@ -99,11 +99,11 @@ export default function SettingsPanel({ settings, update, status, onClose, onDem
           <div className="label mb-2">Voce</div>
           {voices.length === 0 && <p className="text-xs text-fg-muted">Nessuna voce italiana trovata in questo browser.</p>}
           <div className="space-y-1.5">
-            {[{ voiceURI: '', name: 'Automatica (la migliore disponibile)' } as Pick<SpeechSynthesisVoice, 'voiceURI' | 'name'>, ...voices].map((v) => (
+            {[{ voiceURI: '', name: 'Automatica (la migliore disponibile)', lang: '' }, ...voices.map((x) => ({ voiceURI: x.voiceURI, name: x.name, lang: x.lang }))].map((v) => (
               <div key={v.voiceURI || 'auto'} className={`flex items-center gap-2 rounded-2xl p-1 pl-3 ${settings.voiceURI === v.voiceURI ? 'bg-accent/20 ring-1 ring-accent' : 'bg-white/[0.04]'}`}>
                 <button className="min-h-[44px] flex-1 text-left text-[15px]" onClick={() => update({ voiceURI: v.voiceURI })} aria-pressed={settings.voiceURI === v.voiceURI}>
                   {v.name}
-                  {'lang' in v && v.lang && <span className="ml-2 text-xs text-fg-muted">{(v as SpeechSynthesisVoice).lang}</span>}
+                  {v.lang && <span className="ml-2 text-xs text-fg-muted">{v.lang}</span>}
                 </button>
                 <button className="icon-btn !h-10 !w-10" onClick={() => previewVoice(v.voiceURI, settings.voiceRate)} aria-label={`Ascolta ${v.name}`}>
                   <Volume2 size={18} aria-hidden="true" />
