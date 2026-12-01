@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy Drocu su GitHub Pages
 
 on:
   push:
@@ -18,36 +18,37 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Detect build
-        id: detect
-        run: |
-          if [ -f package.json ]; then
-            echo "node=true" >> "$GITHUB_OUTPUT"
-            echo "dir=dist" >> "$GITHUB_OUTPUT"
-          else
-            echo "node=false" >> "$GITHUB_OUTPUT"
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/setup-node@v4
-        if: steps.detect.outputs.node == 'true'
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
+
+      - name: Installa dipendenze
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
       - name: Build
-        if: steps.detect.outputs.node == 'true'
-        run: |
-          npm ci
-          npm run build
+        env:
+          # Tutti opzionali: se il secret non esiste la variabile resta vuota
+          # e l'app usa le fonti gratuite + i dati demo.
+          VITE_TOMTOM_KEY: ${{ secrets.VITE_TOMTOM_KEY }}
+          VITE_HERE_KEY: ${{ secrets.VITE_HERE_KEY }}
+          VITE_ORS_KEY: ${{ secrets.VITE_ORS_KEY }}
+        run: npm run build
 
-      - uses: actions/configure-pages@v5
+      - name: Pagina 404 di riserva
+        run: cp dist/index.html dist/404.html
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Configura Pages
+        uses: actions/configure-pages@v5
+
+      - name: Carica artefatto
+        uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.detect.outputs.dir }}
+          path: dist
 
   deploy:
     needs: build
@@ -56,5 +57,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Deploy su GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4

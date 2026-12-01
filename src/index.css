@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: Barlow, system-ui, sans-serif;
+  background: #0b1220;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl bg-white/95 text-slate-950 shadow-xl ring-1 ring-black/10 backdrop-blur dark:bg-black/90 dark:text-white dark:ring-white/15;
+  }
+  .btn {
+    @apply inline-flex min-h-[52px] min-w-[52px] items-center justify-center gap-2 rounded-xl px-4 font-display text-lg font-bold uppercase tracking-wide transition active:scale-95 disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-yellow-400 text-black shadow-lg hover:bg-yellow-300;
+  }
+  .btn-ghost {
+    @apply btn bg-slate-200 text-slate-900 hover:bg-slate-300 dark:bg-white/10 dark:text-white dark:hover:bg-white/20;
+  }
+  .btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-500;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold leading-5;
+  }
+  .label {
+    @apply text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400;
+  }
+}
+
+/* marker HTML sulla mappa */
+.alert-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 3px solid #fff;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-family: 'Barlow Condensed', sans-serif;
+  cursor: pointer;
+}
+.alert-marker.multi {
+  outline: 3px solid #facc15;
+}
+.vehicle-marker {
+  width: 34px;
+  height: 34px;
+  transition: transform 0.2s linear;
+}
+.charger-marker {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #10b981;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
