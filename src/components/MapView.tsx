@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource } from 'maplibre-gl';
 import type { LatLng, NavRoute } from '../types/navigation';
-import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
+import { CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
+import { ALERT_TONE, alertSvg } from './icons';
 import { bboxOf } from '../engine/geoMath';
 import LeafletView from './LeafletView';
 
@@ -84,7 +85,7 @@ export default function MapView(props: Props) {
         source: 'routes',
         filter: ['==', ['get', 'active'], 0],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#94a3b8', 'line-width': 7, 'line-opacity': 0.8 },
+        paint: { 'line-color': '#5B6472', 'line-width': 6, 'line-opacity': 0.9 },
       }, before);
       m.addLayer({
         id: 'routes-active-casing',
@@ -92,7 +93,7 @@ export default function MapView(props: Props) {
         source: 'routes',
         filter: ['==', ['get', 'active'], 1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#0f172a', 'line-width': 12 },
+        paint: { 'line-color': '#3E8BFF', 'line-width': 18, 'line-opacity': 0.25, 'line-blur': 6 },
       }, before);
       m.addLayer({
         id: 'routes-active',
@@ -100,7 +101,7 @@ export default function MapView(props: Props) {
         source: 'routes',
         filter: ['==', ['get', 'active'], 1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#38bdf8', 'line-width': 8 },
+        paint: { 'line-color': '#3E8BFF', 'line-width': 7 },
       }, before);
       loaded.current = true;
       pending.current();
@@ -145,8 +146,8 @@ export default function MapView(props: Props) {
       for (const a of activeRoute?.alerts ?? []) {
         const el = document.createElement('div');
         el.className = `alert-marker${a.sources.length > 1 ? ' multi' : ''}`;
-        el.style.background = CATEGORY_COLOR[a.category];
-        el.textContent = CATEGORY_GLYPH[a.category];
+        el.style.color = ALERT_TONE[a.category];
+        el.innerHTML = alertSvg(a.category, 18);
         el.title = `${CATEGORY_LABEL[a.category]} · ${sourcesLabel(a.sources)} · ${a.confidenceScore}%`;
         const popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setHTML(
           `<b>${CATEGORY_LABEL[a.category]}</b><br/>${sourcesLabel(a.sources)}<br/>Affidabilità ${a.confidenceScore}%` +
@@ -161,7 +162,7 @@ export default function MapView(props: Props) {
       for (const c of activeRoute?.ev?.chargers ?? []) {
         const el = document.createElement('div');
         el.className = 'charger-marker';
-        el.textContent = '⚡';
+        el.textContent = 'kW';
         el.title = `${c.name}${c.powerKw ? ` · ${c.powerKw} kW` : ''}`;
         chargerMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([c.coordinates.lng, c.coordinates.lat]).addTo(m));
       }
@@ -175,7 +176,7 @@ export default function MapView(props: Props) {
     const m = map.current;
     if (!m || !routes.length || navigating) return;
     const bb = bboxOf(routes.flatMap((r) => [r.geometry[0], r.geometry[r.geometry.length - 1], r.geometry[Math.floor(r.geometry.length / 2)]]), 300);
-    m.fitBounds([[bb.west, bb.south], [bb.east, bb.north]], { padding: { top: 140, bottom: 260, left: 40, right: 40 }, duration: 800, bearing: 0, pitch: 0 });
+    m.fitBounds([[bb.west, bb.south], [bb.east, bb.north]], { padding: { top: 120, bottom: Math.round(window.innerHeight * 0.5), left: 30, right: 30 }, duration: 800, bearing: 0, pitch: 0 });
   }, [routes.map((r) => r.id).join(','), navigating]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // veicolo + follow
@@ -185,7 +186,7 @@ export default function MapView(props: Props) {
     if (!vehicleMarker.current) {
       const el = document.createElement('div');
       el.innerHTML =
-        '<svg class="vehicle-marker" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#0ea5e9" fill-opacity="0.25"/><path d="M20 5 L31 33 L20 26 L9 33 Z" fill="#facc15" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>';
+        '<svg class="vehicle-marker" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#3E8BFF" fill-opacity="0.18"/><circle cx="22" cy="22" r="13" fill="#0E1014" stroke="#fff" stroke-width="2.5"/><path d="M22 12 L29 30 L22 26 L15 30 Z" fill="#3E8BFF"/></svg>';
       vehicleMarker.current = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' })
         .setLngLat([vehicle.lng, vehicle.lat])
         .addTo(m);
@@ -198,10 +199,10 @@ export default function MapView(props: Props) {
       m.easeTo({
         center: [vehicle.lng, vehicle.lat],
         bearing: navigating && headingDeg !== null ? headingDeg : m.getBearing(),
-        pitch: navigating ? 50 : 0,
+        pitch: navigating ? 60 : 0,
         zoom: navigating ? zoom : Math.max(m.getZoom(), 14),
         duration: 400,
-        offset: navigating ? [0, 120] : [0, 0],
+        offset: navigating ? [0, 160] : [0, 0],
       });
     }
   }, [vehicle?.lat, vehicle?.lng, headingDeg, follow, navigating]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Crosshair, LocateFixed } from 'lucide-react';
 import MapView from './components/MapView';
 import PlannerPanel from './components/PlannerPanel';
 import SettingsPanel from './components/SettingsPanel';
 import HudView from './components/HudView';
-import { AlertCard, Speedometer, TurnBanner, TutorBox } from './components/Dashboard';
-import { BottomBar, QuickReport, SimulatorControls } from './components/Controls';
+import { AlertBanner, ManeuverCard, SpeedCluster, TutorCard } from './components/Dashboard';
+import { MoreSheet, NavBottomBar, QuickReport, SimulatorControls } from './components/Controls';
 import { useIsNight, useSettings } from './hooks/useSettings';
 import { useNavigationSession } from './hooks/useNavigationSession';
 import { isAudioUnlocked, unlockAudio } from './services/speechAndAudio';
@@ -15,6 +16,7 @@ export default function App() {
   const nav = useNavigationSession(settings);
   const [showSettings, setShowSettings] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [hud, setHud] = useState(false);
   const [mirrored, setMirrored] = useState(true);
   const [follow, setFollow] = useState(true);
@@ -25,7 +27,7 @@ export default function App() {
   const navigating = nav.mode !== 'idle';
   const v = nav.view;
 
-  // sblocco audio al primo tocco ovunque
+  // l'audio su iPhone si sblocca solo dopo un tocco
   useEffect(() => {
     if (audioReady) return;
     const h = () => {
@@ -48,14 +50,22 @@ export default function App() {
 
   const vehicle = navigating ? v.snapped?.point ?? v.position : nav.lastFix;
   const heading = navigating ? v.snapped?.routeBearingDeg ?? v.position?.headingDeg ?? null : nav.lastFix?.headingDeg ?? null;
-  const nextAlert = v.upcoming.find((a) => a.distanceAlongM >= v.alongM && a.category !== 'tutor_end') ?? null;
+  const ahead = v.upcoming.filter((a) => a.distanceAlongM >= v.alongM && a.category !== 'tutor_end');
+  const nextAlert = ahead[0] ?? null;
 
   if (hud && navigating) {
-    return <HudView view={v} profile={settings.profile} onExit={() => setHud(false)} mirrored={mirrored} onToggleMirror={() => setMirrored((m) => !m)} />;
+    return <HudView view={v} onExit={() => setHud(false)} mirrored={mirrored} onToggleMirror={() => setMirrored((m) => !m)} />;
   }
 
+  const safe = {
+    paddingTop: 'calc(var(--safe-top) + 10px)',
+    paddingBottom: 'calc(var(--safe-bottom) + 10px)',
+    paddingLeft: 'calc(var(--safe-left) + 10px)',
+    paddingRight: 'calc(var(--safe-right) + 10px)',
+  };
+
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div className="relative h-full w-full overflow-hidden bg-black">
       <MapView
         routes={navigating && nav.activeRoute ? [nav.activeRoute] : nav.routes}
         activeRoute={nav.activeRoute}
@@ -69,92 +79,75 @@ export default function App() {
         onSelectRoute={nav.selectRoute}
         onUserPan={() => setFollow(false)}
       />
+      {/* sfumature per leggere meglio i pannelli sopra la mappa */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/60 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/70 to-transparent" />
 
       {/* --------------------------- PIANIFICAZIONE --------------------------- */}
       {!navigating && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex p-3" style={{ paddingTop: 'calc(var(--safe-top) + 12px)' }}>
-          <div className="w-full max-w-md">
-            <PlannerPanel nav={nav} settings={settings} onOpenSettings={() => setShowSettings(true)} />
-          </div>
+        <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-lg" style={safe}>
+          <PlannerPanel nav={nav} settings={settings} onOpenSettings={() => setShowSettings(true)} />
         </div>
       )}
-      {!navigating && (
-        <div className="absolute bottom-6 right-3 flex flex-col items-end gap-2" style={{ paddingBottom: 'var(--safe-bottom)' }}>
-          {nav.gps !== 'off' && nav.gps !== 'ok' && <div className="panel max-w-xs p-2 text-sm font-semibold">{nav.gpsMessage}</div>}
+      {!navigating && nav.routes.length === 0 && !nav.planning && (
+        <div className="absolute right-0 flex flex-col items-end gap-2" style={{ ...safe, bottom: 16 }}>
+          {nav.gps !== 'off' && nav.gps !== 'ok' && <div className="glass max-w-[260px] p-3 text-[13px] text-fg-muted">{nav.gpsMessage}</div>}
           <button
-            className="btn-primary !h-16 !w-16 rounded-full text-2xl"
+            className="glass flex h-14 w-14 items-center justify-center"
             onClick={() => {
               nav.locate();
               setFollow(true);
             }}
             aria-label="La mia posizione"
           >
-            ◎
+            <LocateFixed size={24} aria-hidden="true" />
           </button>
         </div>
       )}
 
       {/* ----------------------------- NAVIGAZIONE ----------------------------- */}
       {navigating && (
-        <div
-          className="pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 landscape:max-w-[440px]"
-          style={{ paddingTop: 'calc(var(--safe-top) + 8px)', paddingBottom: 'calc(var(--safe-bottom) + 8px)' }}
-        >
+        <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 landscape:max-w-[420px]" style={safe}>
           <div className="pointer-events-auto space-y-2">
-            {v.nextStep && <TurnBanner step={v.nextStep} distanceM={v.distToStepM} />}
-            {nav.gps !== 'ok' && nav.mode === 'gps' && <div className="panel p-2 text-sm font-semibold">{nav.gpsMessage}</div>}
-            {v.offRoute && <div className="panel !bg-amber-400 p-2 font-display text-lg font-bold !text-black">Fuori percorso…</div>}
-          </div>
-
-          <div className="pointer-events-auto flex flex-col gap-2 portrait:max-w-[360px]">
-            <Speedometer speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} />
-            {v.tutor && <TutorBox tutor={v.tutor} />}
-            {nextAlert && (
-              <AlertCard
-                alert={nextAlert}
-                distanceM={nextAlert.distanceAlongM - v.alongM}
-                profile={settings.profile}
-                more={v.upcoming.filter((a) => a !== nextAlert && a.distanceAlongM >= v.alongM && a.category !== 'tutor_end').length}
-              />
+            {v.nextStep && <ManeuverCard step={v.nextStep} distanceM={v.distToStepM} />}
+            {nav.mode === 'gps' && nav.gps !== 'ok' && <div className="glass p-3 text-[13px] text-warn">{nav.gpsMessage}</div>}
+            {v.offRoute && <div className="glass p-3 text-[14px] font-semibold text-warn">Fuori percorso, ricalcolo…</div>}
+            {v.tutor ? (
+              <TutorCard tutor={v.tutor} />
+            ) : (
+              nextAlert && <AlertBanner alert={nextAlert} distanceM={nextAlert.distanceAlongM - v.alongM} profile={settings.profile} more={ahead.length - 1} />
             )}
           </div>
 
           <div className="mt-auto space-y-2">
-            {!follow && (
-              <button className="btn-primary pointer-events-auto" onClick={() => setFollow(true)}>
-                ◎ Ricentra
-              </button>
-            )}
+            <div className="flex items-end justify-between gap-2">
+              <div className="pointer-events-auto">
+                <SpeedCluster speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} />
+              </div>
+              {!follow && (
+                <button className="glass pointer-events-auto flex h-14 items-center gap-2 px-4 text-[15px] font-semibold" onClick={() => setFollow(true)}>
+                  <Crosshair size={20} aria-hidden="true" /> Ricentra
+                </button>
+              )}
+            </div>
             {nav.mode === 'sim' && simOpen && (
               <div className="pointer-events-auto">
-                <SimulatorControls
-                  sim={nav.sim}
-                  onChange={nav.setSim}
-                  onTestAlert={nav.injectTestAlert}
-                  onRestart={nav.startSim}
-                  speedKmh={v.speedKmh}
-                />
+                <SimulatorControls sim={nav.sim} onChange={nav.setSim} onTestAlert={nav.injectTestAlert} onRestart={nav.startSim} />
               </div>
             )}
             <div className="pointer-events-auto">
-              <BottomBar
+              <NavBottomBar
                 remainingM={v.remainingM}
                 remainingS={v.remainingS}
                 etaMs={v.etaMs || Date.now()}
-                profile={settings.profile}
-                onProfile={(p) => update({ profile: p })}
                 muted={settings.muted}
                 onMute={() => {
                   unlockAudio();
                   update({ muted: !settings.muted });
                 }}
                 onReport={() => setShowReport(true)}
+                onMore={() => setShowMore(true)}
                 onStop={nav.stop}
-                onSettings={() => setShowSettings(true)}
-                onHud={() => setHud(true)}
-                isSim={nav.mode === 'sim'}
-                simOpen={simOpen}
-                onToggleSim={() => setSimOpen((s) => !s)}
               />
             </div>
           </div>
@@ -162,15 +155,36 @@ export default function App() {
       )}
 
       {navigating && v.arrived && (
-        <div className="absolute inset-x-0 top-1/3 mx-auto w-fit">
-          <div className="panel p-6 text-center">
-            <div className="font-display text-4xl font-extrabold">🏁 Arrivato</div>
-            <button className="btn-primary mt-4" onClick={nav.stop}>Chiudi</button>
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50">
+          <div className="glass animate-slideUp p-6 text-center">
+            <div className="text-[26px] font-semibold">Sei arrivato</div>
+            <div className="mt-1 text-[14px] text-fg-muted">{nav.destination?.label}</div>
+            <button className="btn-primary mt-5 w-full" onClick={nav.stop}>
+              Fine
+            </button>
           </div>
         </div>
       )}
 
       {/* ------------------------------- OVERLAY ------------------------------- */}
+      {showMore && (
+        <MoreSheet
+          profile={settings.profile}
+          onProfile={(p) => update({ profile: p })}
+          onHud={() => {
+            setShowMore(false);
+            setHud(true);
+          }}
+          onSettings={() => {
+            setShowMore(false);
+            setShowSettings(true);
+          }}
+          isSim={nav.mode === 'sim'}
+          simOpen={simOpen}
+          onToggleSim={() => setSimOpen((s) => !s)}
+          onClose={() => setShowMore(false)}
+        />
+      )}
       {showReport && (
         <QuickReport
           canReport={!!(v.position ?? nav.lastFix)}
@@ -184,16 +198,15 @@ export default function App() {
       )}
       {showSettings && <SettingsPanel settings={settings} update={update} status={nav.status} onClose={() => setShowSettings(false)} />}
 
-      {!audioReady && (
-        <div className="pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 rounded-full bg-black/80 px-4 py-2 text-sm font-semibold text-white">
-          Tocca lo schermo per attivare voce e allarmi
+      {!audioReady && navigating && (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 rounded-full bg-black/80 px-4 py-2 text-[13px] text-fg">
+          Tocca lo schermo per attivare la voce
         </div>
       )}
       {toast && (
-        <div className="absolute left-1/2 top-24 z-50 -translate-x-1/2 rounded-full bg-black px-5 py-3 font-display text-lg font-bold text-white">{toast}</div>
-      )}
-      {navigating && nav.wakeSupported && !nav.wakeActive && (
-        <div className="pointer-events-none absolute right-2 top-2 rounded bg-black/70 px-2 py-1 text-xs text-white">schermo: blocco non attivo</div>
+        <div className="glass absolute left-1/2 top-1/3 z-50 -translate-x-1/2 px-5 py-3 text-[15px] font-semibold" role="status">
+          {toast}
+        </div>
       )}
     </div>
   );

@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   announceDistancesM: [800, 400, 150],
   speedToleranceKmh: 5,
   offRouteThresholdM: 45,
-  theme: 'auto',
+  theme: 'night',
   profile: 'car',
   muted: false,
   voiceRate: 1.05,

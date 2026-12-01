@@ -5,6 +5,9 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
 }
 
 html,
@@ -15,78 +18,133 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
-  font-family: Barlow, system-ui, sans-serif;
-  background: #0b1220;
+  -webkit-font-smoothing: antialiased;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: #000;
+  color: #f5f7fa;
 }
 
 button {
   touch-action: manipulation;
+  cursor: pointer;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #3e8bff;
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+  letter-spacing: -0.02em;
 }
 
 @layer components {
+  /* vetro scuro: superficie unica di tutta l'interfaccia */
+  .glass {
+    @apply rounded-[22px] border border-white/[0.08] bg-ink-800/80 shadow-[0_10px_40px_rgba(0,0,0,0.55)];
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+  }
   .panel {
-    @apply rounded-2xl bg-white/95 text-slate-950 shadow-xl ring-1 ring-black/10 backdrop-blur dark:bg-black/90 dark:text-white dark:ring-white/15;
+    @apply glass text-fg;
   }
   .btn {
-    @apply inline-flex min-h-[52px] min-w-[52px] items-center justify-center gap-2 rounded-xl px-4 font-display text-lg font-bold uppercase tracking-wide transition active:scale-95 disabled:opacity-40;
+    @apply inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-yellow-400 text-black shadow-lg hover:bg-yellow-300;
+    @apply btn bg-accent text-white shadow-[0_6px_24px_rgba(62,139,255,0.35)] hover:brightness-110;
   }
   .btn-ghost {
-    @apply btn bg-slate-200 text-slate-900 hover:bg-slate-300 dark:bg-white/10 dark:text-white dark:hover:bg-white/20;
+    @apply btn bg-white/[0.07] text-fg hover:bg-white/[0.12];
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-500;
+    @apply btn bg-bad text-white hover:brightness-110;
+  }
+  .icon-btn {
+    @apply inline-flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.07] text-fg transition active:scale-95 hover:bg-white/[0.12];
   }
   .chip {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold leading-5;
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5;
   }
   .label {
-    @apply text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400;
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted;
+  }
+  .field {
+    @apply min-h-[48px] w-full rounded-2xl border border-white/10 bg-white/[0.06] px-4 text-[16px] text-fg outline-none placeholder:text-fg-dim focus:border-accent;
   }
 }
 
-/* marker HTML sulla mappa */
+/* marker sulla mappa */
 .alert-marker {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
-  border: 3px solid #fff;
-  font-size: 14px;
-  font-weight: 800;
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-  font-family: 'Barlow Condensed', sans-serif;
+  background: #0e1014;
+  border: 2px solid currentColor;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
   cursor: pointer;
 }
 .alert-marker.multi {
-  outline: 3px solid #facc15;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18), 0 2px 10px rgba(0, 0, 0, 0.6);
 }
 .vehicle-marker {
-  width: 34px;
-  height: 34px;
-  transition: transform 0.2s linear;
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 0 10px rgba(62, 139, 255, 0.7));
 }
 .charger-marker {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: #10b981;
-  color: #fff;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #0e1014;
+  color: #30d158;
+  border: 2px solid #30d158;
   font-weight: 800;
   font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fff;
 }
-.maplibregl-ctrl-attrib {
-  font-size: 10px;
+.maplibregl-ctrl-attrib,
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  color: #a3acb9 !important;
+}
+.maplibregl-ctrl-attrib a,
+.leaflet-control-attribution a {
+  color: #a3acb9 !important;
+}
+.maplibregl-popup-content,
+.leaflet-popup-content-wrapper {
+  background: #16191f !important;
+  color: #f5f7fa !important;
+  border-radius: 14px !important;
+  font: 13px/1.4 Inter, system-ui, sans-serif;
+}
+.maplibregl-popup-tip {
+  border-top-color: #16191f !important;
+}
+.leaflet-popup-tip {
+  background: #16191f !important;
+}
+.leaflet-container {
+  background: #0a0b0d;
 }
 .map-night .osm-tiles {
-  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

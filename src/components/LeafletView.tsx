@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng, NavRoute } from '../types/navigation';
-import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
+import { CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
+import { ALERT_TONE, alertSvg } from './icons';
 
 /**
  * Mappa di riserva senza WebGL (Leaflet, tile raster retina @2x).
@@ -74,16 +75,16 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
     for (const r of ordered) {
       const pts = r.geometry.map((p) => [p.lat, p.lng] as [number, number]);
       const active = r.id === activeRoute?.id;
-      if (active) L.polyline(pts, { color: '#0f172a', weight: 12, opacity: 1 }).addTo(rl);
-      const line = L.polyline(pts, { color: active ? '#38bdf8' : '#94a3b8', weight: active ? 8 : 7, opacity: active ? 1 : 0.8 }).addTo(rl);
+      if (active) L.polyline(pts, { color: '#3E8BFF', weight: 16, opacity: 0.22 }).addTo(rl);
+      const line = L.polyline(pts, { color: active ? '#3E8BFF' : '#5B6472', weight: active ? 7 : 6, opacity: 0.95 }).addTo(rl);
       if (!active) line.on('click', () => handlers.current.onSelectRoute(r.id));
     }
     for (const a of activeRoute?.alerts ?? []) {
       const icon = L.divIcon({
         className: '',
-        html: `<div class="alert-marker${a.sources.length > 1 ? ' multi' : ''}" style="background:${CATEGORY_COLOR[a.category]}">${CATEGORY_GLYPH[a.category]}</div>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
+        html: `<div class="alert-marker${a.sources.length > 1 ? ' multi' : ''}" style="color:${ALERT_TONE[a.category]}">${alertSvg(a.category, 18)}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
       });
       L.marker([a.coordinates.lat, a.coordinates.lng], { icon })
         .bindPopup(
@@ -94,7 +95,7 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
         .addTo(al);
     }
     for (const c of activeRoute?.ev?.chargers ?? []) {
-      const icon = L.divIcon({ className: '', html: '<div class="charger-marker">⚡</div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+      const icon = L.divIcon({ className: '', html: '<div class="charger-marker">kW</div>', iconSize: [26, 26], iconAnchor: [13, 13] });
       L.marker([c.coordinates.lat, c.coordinates.lng], { icon, title: c.name }).addTo(al);
     }
   }, [routes, activeRoute]);
@@ -104,7 +105,7 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
     const m = map.current;
     if (!m || !routes.length || navigating) return;
     const b = L.latLngBounds(routes.flatMap((r) => r.geometry.map((p) => [p.lat, p.lng] as [number, number])));
-    m.fitBounds(b, { paddingTopLeft: [40, 140], paddingBottomRight: [40, 260], animate: true });
+    m.fitBounds(b, { paddingTopLeft: [30, 120], paddingBottomRight: [30, Math.round(window.innerHeight * 0.5)], animate: true });
   }, [routes.map((r) => r.id).join(','), navigating]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // veicolo + inseguimento fluido
@@ -116,8 +117,8 @@ export default function LeafletView({ routes, activeRoute, vehicle, headingDeg, 
       vehicleMarker.current = null;
       return;
     }
-    const html = `<svg class="vehicle-marker" viewBox="0 0 40 40" style="transform:rotate(${headingDeg ?? 0}deg)"><circle cx="20" cy="20" r="18" fill="#0ea5e9" fill-opacity="0.25"/><path d="M20 5 L31 33 L20 26 L9 33 Z" fill="#facc15" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>`;
-    const icon = L.divIcon({ className: '', html, iconSize: [34, 34], iconAnchor: [17, 17] });
+    const html = `<svg class="vehicle-marker" viewBox="0 0 44 44" style="transform:rotate(${headingDeg ?? 0}deg)"><circle cx="22" cy="22" r="20" fill="#3E8BFF" fill-opacity="0.18"/><circle cx="22" cy="22" r="13" fill="#0E1014" stroke="#fff" stroke-width="2.5"/><path d="M22 12 L29 30 L22 26 L15 30 Z" fill="#3E8BFF"/></svg>`;
+    const icon = L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] });
     if (!vehicleMarker.current) vehicleMarker.current = L.marker([vehicle.lat, vehicle.lng], { icon, zIndexOffset: 1000, interactive: false }).addTo(m);
     else vehicleMarker.current.setLatLng([vehicle.lat, vehicle.lng]).setIcon(icon);
     if (follow) {

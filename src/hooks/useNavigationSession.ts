@@ -159,6 +159,15 @@ export function useNavigationSession(settings: AppSettings) {
     [lastFix],
   );
 
+  const clearRoutes = useCallback(() => {
+    abortRef.current?.abort();
+    setPlanning(false);
+    setRoutes([]);
+    setActiveId(null);
+    setDestination(null);
+    setWarnings([]);
+  }, []);
+
   const selectRoute = useCallback((id: string) => {
     setActiveId(id);
     planner.current.reset();
@@ -523,7 +532,7 @@ export function useNavigationSession(settings: AppSettings) {
   }, [view.alongM, injectAlerts]);
 
   return {
-    routes, activeRoute, selectRoute, plan, planDemo, planning, status, warnings, destination, currentPosition,
+    routes, activeRoute, selectRoute, clearRoutes, plan, planDemo, planning, status, warnings, destination, currentPosition,
     mode, view, startGps, startSim, stop, locate, gps, gpsMessage, lastFix,
     sim, setSim, injectTestAlert, quickReport, wakeActive, wakeSupported: wake.current.supported,
   };

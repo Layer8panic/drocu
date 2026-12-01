@@ -1,135 +1,138 @@
 import type { RouteAlert, RouteStep, SourceId, TutorSession, VehicleProfile } from '../types/navigation';
-import { CATEGORY_COLOR, CATEGORY_GLYPH, CATEGORY_LABEL, SOURCES } from '../adapters/sources';
+import { CATEGORY_LABEL, SOURCES } from '../adapters/sources';
 import { limitFor } from '../engine/alertEngine';
 import { formatDistance } from '../engine/geoMath';
-import { maneuverArrow } from '../adapters/instructions';
+import { ALERT_TONE, AlertIcon, LaneArrow, ManeuverIcon } from './icons';
 
-export function SourceBadges({ sources, max = 5 }: { sources: SourceId[]; max?: number }) {
+export function SourceBadges({ sources, max = 4 }: { sources: SourceId[]; max?: number }) {
   const list = sources.filter((s) => s !== 'demo');
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       {list.slice(0, max).map((s) => (
-        <span key={s} className="chip text-black" style={{ background: SOURCES[s].color }} title={SOURCES[s].specialty}>
+        <span key={s} className="chip gap-1 bg-white/[0.06] text-fg-muted" title={SOURCES[s].specialty}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: SOURCES[s].color }} />
           {SOURCES[s].label}
         </span>
       ))}
-      {list.length > max && <span className="chip bg-slate-500 text-white">+{list.length - max}</span>}
+      {list.length > max && <span className="chip bg-white/[0.06] text-fg-muted">+{list.length - max}</span>}
     </div>
   );
 }
 
-export function SpeedLimitSign({ limit, over, size = 96 }: { limit: number | null; over: boolean; size?: number }) {
+/** Cartello italiano: disco bianco, corona rossa, cifre nere. */
+export function SpeedLimitSign({ limit, over, size = 72 }: { limit: number | null; over: boolean; size?: number }) {
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full bg-white font-display font-extrabold text-black ${over ? 'animate-pulseRed !bg-red-600 !text-white' : ''}`}
-      style={{ width: size, height: size, border: `${Math.round(size * 0.11)}px solid #dc2626`, fontSize: size * 0.42 }}
-      aria-label={limit ? `Limite ${limit} chilometri orari` : 'Limite sconosciuto'}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-white font-bold text-black num ${over ? 'animate-pulseRed' : ''}`}
+      style={{ width: size, height: size, border: `${Math.round(size * 0.12)}px solid #E8262B`, fontSize: limit && limit >= 100 ? size * 0.34 : size * 0.4 }}
+      role="img"
+      aria-label={limit ? `Limite ${limit} chilometri orari` : 'Limite non disponibile'}
     >
       {limit ?? '–'}
     </div>
   );
 }
 
-export function Speedometer({ speedKmh, limit, over }: { speedKmh: number; limit: number | null; over: boolean }) {
+export function SpeedCluster({ speedKmh, limit, over }: { speedKmh: number; limit: number | null; over: boolean }) {
   return (
-    <div className="panel flex items-center gap-3 p-3">
+    <div className={`glass flex items-center gap-4 py-3 pl-5 pr-3 ${over ? '!border-bad/60' : ''}`}>
       <div className="text-center">
-        <div className={`font-display text-6xl font-extrabold leading-none tabular-nums ${over ? 'text-red-600 dark:text-red-500' : ''}`}>
-          {Math.round(speedKmh)}
-        </div>
-        <div className="label">km/h</div>
+        <div className={`num text-[56px] font-semibold leading-none ${over ? 'text-bad' : 'text-fg'}`}>{Math.round(speedKmh)}</div>
+        <div className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-muted">km/h</div>
       </div>
-      <SpeedLimitSign limit={limit} over={over} size={84} />
+      <SpeedLimitSign limit={limit} over={over} size={70} />
     </div>
   );
 }
 
-export function TutorBox({ tutor }: { tutor: TutorSession }) {
-  const pct = Math.min(100, (tutor.traveledM / Math.max(1, tutor.endAlongM - tutor.startAlongM)) * 100);
+export function ManeuverCard({ step, distanceM }: { step: RouteStep; distanceM: number }) {
   return (
-    <div className={`panel p-3 ${tutor.overLimit ? '!bg-red-600 !text-white' : ''}`}>
-      <div className="flex items-center justify-between">
-        <span className="font-display text-lg font-extrabold uppercase">Tutor attivo</span>
-        <span className="font-display text-lg font-bold">limite {tutor.limitKmh}</span>
-      </div>
-      <div className="mt-1 grid grid-cols-3 gap-2 text-center">
-        <div>
-          <div className="font-display text-4xl font-extrabold tabular-nums">{tutor.averageKmh ? Math.round(tutor.averageKmh) : '–'}</div>
-          <div className="text-xs font-bold uppercase opacity-70">media</div>
+    <div className="glass animate-slideUp overflow-hidden !bg-ink-800/90">
+      <div className="flex items-center gap-4 px-4 py-3">
+        <div className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-2xl bg-accent text-white">
+          <ManeuverIcon type={step.type} modifier={step.modifier} size={38} />
         </div>
-        <div>
-          <div className="font-display text-4xl font-extrabold tabular-nums">{formatDistance(tutor.remainingM)}</div>
-          <div className="text-xs font-bold uppercase opacity-70">alla fine</div>
-        </div>
-        <div>
-          <div className="font-display text-4xl font-extrabold tabular-nums">
-            {tutor.requiredKmh === null ? '!' : Math.max(0, Math.min(999, Math.floor(tutor.requiredKmh)))}
-          </div>
-          <div className="text-xs font-bold uppercase opacity-70">max consentita</div>
+        <div className="min-w-0 flex-1">
+          <div className="num text-[34px] font-semibold leading-none">{formatDistance(distanceM)}</div>
+          <div className="mt-1 truncate text-[17px] font-medium text-fg-muted">{step.roadName || step.instruction}</div>
         </div>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded bg-black/20">
-        <div className="h-full bg-yellow-400" style={{ width: `${pct}%` }} />
-      </div>
-      {tutor.overLimit && (
-        <div className="mt-1 text-center font-display text-lg font-extrabold uppercase">
-          Rallenta: media sopra il limite
+      {step.lanes && (
+        <div className="flex justify-center gap-1.5 border-t border-white/[0.06] bg-black/30 px-4 py-2">
+          {step.lanes.map((l, i) => (
+            <span
+              key={i}
+              className={`flex h-9 w-9 items-center justify-center rounded-lg ${l.valid ? 'bg-white text-black' : 'bg-white/[0.06] text-fg-dim'}`}
+            >
+              <LaneArrow indication={l.indications[0] ?? 'straight'} />
+            </span>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-const LANE_ARROW: Record<string, string> = {
-  left: '⬅', 'slight left': '↖', 'sharp left': '↙', right: '➡', 'slight right': '↗', 'sharp right': '↘', straight: '⬆', uturn: '↩', none: '⬆',
-};
-
-export function TurnBanner({ step, distanceM }: { step: RouteStep; distanceM: number }) {
+export function AlertBanner({ alert, distanceM, profile, more }: { alert: RouteAlert; distanceM: number; profile: VehicleProfile; more: number }) {
+  const lim = limitFor(alert.speedLimitKmh, profile);
+  const tone = ALERT_TONE[alert.category];
+  const near = distanceM < 400;
   return (
-    <div className="panel flex items-center gap-3 !bg-emerald-700 p-3 !text-white dark:!bg-emerald-800">
-      <div className="font-display text-5xl leading-none">{maneuverArrow(step.type, step.modifier)}</div>
+    <div className="glass animate-slideUp flex items-center gap-3 p-3 pr-4" style={near ? { borderColor: `${tone}80` } : undefined}>
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ background: `${tone}22`, color: tone }}>
+        <AlertIcon category={alert.category} size={26} />
+      </div>
       <div className="min-w-0 flex-1">
-        <div className="font-display text-4xl font-extrabold leading-none tabular-nums">{formatDistance(distanceM)}</div>
-        <div className="truncate text-lg font-semibold">{step.instruction}</div>
-        {step.lanes && (
-          <div className="mt-1 flex gap-1">
-            {step.lanes.map((l, i) => (
-              <span
-                key={i}
-                className={`flex h-8 w-8 items-center justify-center rounded-md text-lg font-bold ${l.valid ? 'bg-white text-emerald-800' : 'bg-white/25 text-white/60'}`}
-              >
-                {LANE_ARROW[l.indications[0]] ?? '⬆'}
-              </span>
-            ))}
-          </div>
-        )}
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-[16px] font-semibold">{CATEGORY_LABEL[alert.category]}</span>
+          <span className="num text-[24px] font-semibold" style={{ color: near ? tone : undefined }}>
+            {formatDistance(distanceM)}
+          </span>
+        </div>
+        <div className="mt-0.5 flex items-center gap-2 text-[12px] text-fg-muted">
+          {lim && <span className="font-semibold text-fg">Limite {lim}</span>}
+          <span>affidabilità {alert.confidenceScore}%</span>
+          {more > 0 && <span>+{more} dopo</span>}
+        </div>
+        <div className="mt-1.5">
+          <SourceBadges sources={alert.sources} />
+        </div>
       </div>
     </div>
   );
 }
 
-export function AlertCard({ alert, distanceM, profile, more }: { alert: RouteAlert; distanceM: number; profile: VehicleProfile; more: number }) {
-  const lim = limitFor(alert.speedLimitKmh, profile);
+export function TutorCard({ tutor }: { tutor: TutorSession }) {
+  const pct = Math.min(100, (tutor.traveledM / Math.max(1, tutor.endAlongM - tutor.startAlongM)) * 100);
+  const tone = tutor.overLimit ? '#FF453A' : '#FF9F0A';
   return (
-    <div className="panel flex items-center gap-3 p-3">
-      <div
-        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl font-display text-2xl font-extrabold text-white"
-        style={{ background: CATEGORY_COLOR[alert.category] }}
-      >
-        {CATEGORY_GLYPH[alert.category]}
+    <div className="glass animate-slideUp p-4" style={{ borderColor: `${tone}66` }}>
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em]" style={{ color: tone }}>
+          <AlertIcon category="tutor_start" size={18} /> Tutor attivo
+        </span>
+        <span className="text-[13px] text-fg-muted">limite {tutor.limitKmh}</span>
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="truncate font-display text-xl font-extrabold uppercase">{CATEGORY_LABEL[alert.category]}</span>
-          <span className="font-display text-3xl font-extrabold tabular-nums">{formatDistance(distanceM)}</span>
-        </div>
-        <div className="mb-1 flex items-center gap-2 text-sm font-semibold opacity-80">
-          {lim && <span>Limite {lim}</span>}
-          <span>· affidabilità {alert.confidenceScore}%</span>
-          {more > 0 && <span>· +{more} dopo</span>}
-        </div>
-        <SourceBadges sources={alert.sources} />
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Metric value={tutor.averageKmh ? Math.round(tutor.averageKmh).toString() : '–'} label="media" color={tutor.overLimit ? tone : undefined} />
+        <Metric value={tutor.requiredKmh === null ? '!' : Math.max(0, Math.min(999, Math.floor(tutor.requiredKmh))).toString()} label="max consentita" />
+        <Metric value={formatDistance(tutor.remainingM)} label="alla fine" />
       </div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: tone }} />
+      </div>
+      {tutor.overLimit && <div className="mt-2 text-center text-[14px] font-semibold text-bad">Media sopra il limite: rallenta</div>}
+    </div>
+  );
+}
+
+function Metric({ value, label, color }: { value: string; label: string; color?: string }) {
+  return (
+    <div className="text-center">
+      <div className="num text-[28px] font-semibold leading-none" style={{ color }}>
+        {value}
+      </div>
+      <div className="mt-1 text-[11px] font-medium uppercase tracking-[0.06em] text-fg-muted">{label}</div>
     </div>
   );
 }

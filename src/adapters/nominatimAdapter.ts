@@ -35,3 +35,46 @@ export const nominatimAdapter: NavigationDataAdapter = {
     }));
   },
 };
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: {
+    name?: string;
+    street?: string;
+    housenumber?: string;
+    postcode?: string;
+    city?: string;
+    district?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+    osm_value?: string;
+  };
+}
+
+export interface Suggestion extends GeocodeResult {
+  title: string;
+  subtitle: string;
+}
+
+/**
+ * Suggerimenti mentre scrivi (Photon, basato su OpenStreetMap: pensato per l'autocompletamento).
+ * near = posizione attuale, per dare priorità ai risultati vicini.
+ */
+export async function suggest(query: string, near: { lat: number; lng: number } | null, signal?: AbortSignal): Promise<Suggestion[]> {
+  const q = query.trim();
+  if (q.length < 3) return [];
+  const bias = near ? `&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}` : '&lat=42.5&lon=12.5';
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7${bias}`;
+  const data = await fetchJson<{ features: PhotonFeature[] }>(url, { source: 'nominatim', signal, timeoutMs: 6000, cacheTtlMs: 3600_000 });
+  return data.features.map((f) => {
+    const p = f.properties;
+    const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+    const title = p.name ?? (street || p.city || 'Luogo');
+    const subtitle = [p.name && street ? street : '', p.postcode, p.city ?? p.district, p.county, p.country !== 'Italia' && p.country !== 'Italy' ? p.country : '']
+      .filter((x) => x && x !== title)
+      .join(', ');
+    const [lng, lat] = f.geometry.coordinates;
+    return { title, subtitle, label: subtitle ? `${title}, ${subtitle}` : title, coordinates: { lat, lng } };
+  });
+}

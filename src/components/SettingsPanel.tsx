@@ -6,11 +6,11 @@ import { exportReports, importReports, loadReports } from '../adapters/localRepo
 
 const KIND_LABEL = { live: 'reale', 'live-key': 'reale con chiave', model: 'modello', local: 'locale' } as const;
 const STATE_STYLE: Record<string, string> = {
-  live: 'bg-emerald-500 text-white',
-  model: 'bg-purple-500 text-white',
-  error: 'bg-red-600 text-white',
-  off: 'bg-slate-400 text-white',
-  idle: 'bg-slate-300 text-slate-800',
+  live: 'bg-ok/20 text-ok',
+  model: 'bg-white/10 text-fg-muted',
+  error: 'bg-bad/20 text-bad',
+  off: 'bg-white/10 text-fg-dim',
+  idle: 'bg-white/10 text-fg-dim',
 };
 
 interface Props {
@@ -29,7 +29,7 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
           {value} {unit}
         </span>
       </div>
-      <input type="range" className="w-full accent-yellow-400" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" className="w-full accent-accent" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
   );
 }
@@ -50,18 +50,18 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/50" onClick={onClose}>
-      <div className="panel h-full w-full max-w-lg overflow-auto rounded-none p-4 sm:rounded-l-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="glass animate-slideUp h-full w-full max-w-lg overflow-auto !rounded-none p-4 sm:!rounded-l-[22px]" style={{ paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: 'calc(var(--safe-bottom) + 12px)' }} onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-3xl font-extrabold uppercase">Impostazioni</h2>
+          <h2 className="text-[26px] font-semibold">Impostazioni</h2>
           <button className="btn-ghost" onClick={onClose} aria-label="Chiudi">✕</button>
         </div>
 
         <section className="mb-6">
-          <div className="label mb-2">Tema</div>
+          <div className="label mb-2">Colori mappa</div>
           <div className="flex gap-2">
             {(['day', 'night', 'auto'] as ThemeMode[]).map((t) => (
               <button key={t} className={settings.theme === t ? 'btn-primary flex-1' : 'btn-ghost flex-1'} onClick={() => update({ theme: t })}>
-                {t === 'day' ? '☀ Giorno' : t === 'night' ? '☾ Notte' : 'Auto'}
+                {t === 'day' ? 'Chiara' : t === 'night' ? 'Scura' : 'Auto'}
               </button>
             ))}
           </div>
@@ -76,12 +76,12 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
               </button>
             ))}
           </div>
-          <p className="mt-1 text-xs opacity-70">3D: mappa inclinata che ruota con la marcia. Semplice: più leggera, funziona su ogni telefono. Entrambe in alta risoluzione.</p>
+          <p className="mt-1 text-xs text-fg-muted">3D: mappa inclinata che ruota con la marcia. Semplice: più leggera, funziona su ogni telefono. Entrambe in alta risoluzione.</p>
         </section>
 
         <section className="mb-6">
           <div className="label mb-2">Sorgenti</div>
-          <label className="mb-3 flex items-start gap-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+          <label className="mb-3 flex items-start gap-3 rounded-2xl bg-warn/10 p-3 text-sm text-fg">
             <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={settings.showSimulated} onChange={(e) => update({ showSimulated: e.target.checked })} />
             <span>
               <b>Dati simulati anche su strada.</b> Waze, Google, Apple, Radarbot, Coyote e Sygic non danno accesso ai loro dati da un sito web.
@@ -93,13 +93,13 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
               const info = SOURCES[id];
               const st = status[id];
               return (
-                <li key={id} className="flex items-center gap-3 rounded-xl bg-slate-50 p-2 dark:bg-white/5">
+                <li key={id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3">
                   <input type="checkbox" className="h-6 w-6 shrink-0" checked={settings.enabledSources[id]} onChange={() => toggle(id)} aria-label={info.label} />
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: info.color }} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="font-bold">{info.label}</span>
-                      <span className="chip bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-white/80">{KIND_LABEL[info.kind]}</span>
+                      <span className="chip bg-white/[0.08] text-fg-muted">{KIND_LABEL[info.kind]}</span>
                       {st && (
                         <span className={`chip ${STATE_STYLE[st.state]}`}>
                           {st.state === 'live' ? 'ok' : st.state === 'model' ? 'simulato' : st.state === 'error' ? 'errore' : st.state}
@@ -107,8 +107,8 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
                         </span>
                       )}
                     </div>
-                    <div className="text-xs opacity-70">{info.specialty}</div>
-                    {st?.message && <div className="text-xs text-red-600 dark:text-red-400">{st.message}</div>}
+                    <div className="text-xs text-fg-muted">{info.specialty}</div>
+                    {st?.message && <div className="text-xs text-bad">{st.message}</div>}
                   </div>
                 </li>
               );
@@ -118,7 +118,7 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
 
         <section className="mb-6 space-y-3">
           <div className="label">Chiavi API (opzionali)</div>
-          <p className="text-xs opacity-70">
+          <p className="text-xs text-fg-muted">
             Restano solo in questo browser (localStorage). Su GitHub Pages ogni chiave è pubblica: nel pannello del fornitore limita la chiave
             ai referrer <code>https://layer8panic.github.io/*</code> e <code>http://localhost:*</code>.
           </p>
@@ -130,7 +130,7 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
                 autoComplete="off"
                 value={settings.apiKeys[k]}
                 onChange={(e) => update({ apiKeys: { ...settings.apiKeys, [k]: e.target.value } })}
-                className="mt-1 min-h-[48px] w-full rounded-xl border-2 border-slate-300 bg-white px-3 text-black dark:border-white/20 dark:bg-black dark:text-white"
+                className="field mt-1"
                 placeholder="lascia vuoto per usare i dati di riserva"
               />
             </label>
@@ -156,7 +156,7 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
                   .filter((n) => n >= 50 && n <= 3000);
                 if (list.length) update({ announceDistancesM: Array.from(new Set(list)).sort((a, b) => b - a) });
               }}
-              className="mt-1 min-h-[48px] w-full rounded-xl border-2 border-slate-300 bg-white px-3 text-black dark:border-white/20 dark:bg-black dark:text-white"
+              className="field mt-1"
             />
           </label>
         </section>
@@ -193,7 +193,7 @@ export default function SettingsPanel({ settings, update, status, onClose }: Pro
           {note && <div className="text-sm font-semibold">{note}</div>}
         </section>
 
-        <p className="pb-6 text-xs opacity-60">
+        <p className="pb-6 text-xs text-fg-dim">
           Drocu è un assistente: il limite che conta è quello dei cartelli. Imposta il percorso da fermo e lascia le segnalazioni al passeggero.
         </p>
       </div>
