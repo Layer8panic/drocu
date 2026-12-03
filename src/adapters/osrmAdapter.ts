@@ -1,4 +1,5 @@
 import type { LatLng, RouteStep } from '../types/navigation';
+import { bearing, destination, haversine } from '../engine/geoMath';
 import { fetchJson } from './http';
 import { italianInstruction, normalizeManeuver } from './instructions';
 import type { AdapterContext, NavigationDataAdapter, RawRoute } from './types';
@@ -29,8 +30,13 @@ export function parseOsrmRoute(r: OsrmRoute, index: number, provider: 'osrm' = '
   const steps: RouteStep[] = [];
   const segmentSpeeds: NonNullable<RawRoute['segmentSpeeds']> = [];
   let along = 0;
-  for (const leg of r.legs) {
+  for (const [li, leg] of r.legs.entries()) {
     for (const s of leg.steps) {
+      // percorso con punto intermedio: niente "arrivato"/"parti" a metà strada
+      if ((s.maneuver.type === 'arrive' && li < r.legs.length - 1) || (s.maneuver.type === 'depart' && li > 0)) {
+        along += s.distance;
+        continue;
+      }
       const type = normalizeManeuver(s.maneuver.type);
       const road = s.ref ? `${s.name ? s.name + ' ' : ''}(${s.ref})` : s.name;
       const lanes = s.intersections?.[0]?.lanes;
@@ -73,11 +79,11 @@ export const osrmAdapter: NavigationDataAdapter = {
   async fetchRoutes(from: LatLng, to: LatLng, ctx: AdapterContext) {
     const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
     const q = 'alternatives=3&overview=full&geometries=geojson&steps=true';
-    const ask = async (extra: string) => {
+    const ask = async (extra: string, c: string, single = false) => {
       let lastErr: unknown;
       for (const base of ENDPOINTS) {
         try {
-          const data = await fetchJson<OsrmResponse>(`${base}/route/v1/driving/${coords}?${q}${extra}`, {
+          const data = await fetchJson<OsrmResponse>(`${base}/route/v1/driving/${c}?${single ? q.replace('alternatives=3', 'alternatives=false') : q}${extra}`, {
             source: 'osrm',
             timeoutMs: 15000,
             cacheTtlMs: 5 * 60_000,
@@ -91,12 +97,27 @@ export const osrmAdapter: NavigationDataAdapter = {
       }
       throw lastErr;
     };
-    // tre richieste in parallelo: normale, senza pedaggi, senza autostrade → alternative davvero diverse
-    const [base, noToll, noMotorway] = await Promise.allSettled([ask(''), ask('&exclude=toll'), ask('&exclude=motorway')]);
-    if (base.status === 'rejected') throw base.reason;
-    const out = base.value.map((r, i) => parseOsrmRoute(r, i));
-    if (noToll.status === 'fulfilled') out.push({ ...parseOsrmRoute(noToll.value[0], 0), name: `Senza pedaggi${noToll.value[0].legs[0]?.summary ? ' · ' + noToll.value[0].legs[0].summary : ''}` });
-    if (noMotorway.status === 'fulfilled') out.push({ ...parseOsrmRoute(noMotorway.value[0], 0), name: `Senza autostrade${noMotorway.value[0].legs[0]?.summary ? ' · ' + noMotorway.value[0].legs[0].summary : ''}` });
+    const base = await ask('', coords);
+    const out = base.map((r, i) => parseOsrmRoute(r, i));
+    // il server pubblico dà spesso un solo percorso: si cercano alternative vere
+    // facendo passare il percorso per un punto spostato a sinistra e a destra della linea diretta
+    const d = haversine(from, to);
+    if (out.length < 3 && d > 3000) {
+      const mid = { lat: (from.lat + to.lat) / 2, lng: (from.lng + to.lng) / 2 };
+      const brg = bearing(from, to);
+      const off = Math.min(18_000, Math.max(1200, d * 0.18));
+      const vias = [destination(mid, off, brg - 90), destination(mid, off, brg + 90)];
+      const extra = await Promise.allSettled(vias.map((v) => ask('', `${from.lng},${from.lat};${v.lng.toFixed(5)},${v.lat.toFixed(5)};${to.lng},${to.lat}`, true)));
+      const bestS = base[0].duration;
+      for (const [k, e] of extra.entries()) {
+        if (e.status !== 'fulfilled') continue;
+        const r = e.value[0];
+        if (r.duration > bestS * 1.45) continue; // troppo lungo per essere un'alternativa sensata
+        const p = parseOsrmRoute(r, out.length);
+        const via = r.legs.map((l) => l.summary).filter(Boolean).join(', ');
+        out.push({ ...p, name: via ? `Via ${via}` : k === 0 ? 'Alternativa a sinistra' : 'Alternativa a destra' });
+      }
+    }
     return out;
   },
 };

@@ -65,7 +65,8 @@ export async function suggest(query: string, near: { lat: number; lng: number } 
   const q = query.trim();
   if (q.length < 3) return [];
   const bias = near ? `&lat=${near.lat.toFixed(4)}&lon=${near.lng.toFixed(4)}` : '&lat=42.5&lon=12.5';
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7${bias}`;
+  // solo Italia e dintorni: niente "Bergamo Drive" negli Stati Uniti
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8${bias}&bbox=6.4,35.4,18.6,47.2&lang=it`;
   const data = await fetchJson<{ features: PhotonFeature[] }>(url, { source: 'nominatim', signal, timeoutMs: 6000, cacheTtlMs: 3600_000 });
   const seen = new Set<string>();
   return data.features.map((f) => {
