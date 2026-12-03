@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Crosshair, Info, LocateFixed, Plus, Volume2, VolumeX } from 'lucide-react';
 import MapView from './components/MapView';
 import PlannerPanel from './components/PlannerPanel';
@@ -10,6 +11,36 @@ import { MoreSheet, NavBottomBar, QuickReport, SimulatorControls } from './compo
 import { useIsNight, useSettings } from './hooks/useSettings';
 import { useNavigationSession } from './hooks/useNavigationSession';
 import { isAudioUnlocked, unlockAudio } from './services/speechAndAudio';
+
+/** Entrata/uscita morbida dei pannelli: scivolano e si dissolvono, niente finestre che appaiono a scatti. */
+function Fx({ id, children, from = -14 }: { id: string; children: ReactNode; from?: number }) {
+  return (
+    <motion.div
+      key={id}
+      layout
+      initial={{ opacity: 0, y: from, scale: 0.97, filter: 'blur(6px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: from / 2, scale: 0.97, filter: 'blur(6px)' }}
+      transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function UpdatedChip({ at }: { at: number | null }) {
+  if (!at) return null;
+  const t = new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] text-fg-muted">
+      <span className="relative flex h-2 w-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok opacity-60" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-ok" />
+      </span>
+      Segnalazioni aggiornate alle {t} · ogni minuto
+    </div>
+  );
+}
 
 export default function App() {
   const { settings, update } = useSettings();
@@ -92,6 +123,8 @@ export default function App() {
         navigating={navigating || freeDriving}
         night={night}
         engine={settings.mapEngine}
+        parked={nav.parked?.coordinates ?? null}
+        walking={nav.activeRoute?.travelMode === 'foot'}
         alongM={navigating ? v.alongM : 0}
         distToStepM={navigating ? v.distToStepM : Infinity}
         onSelectRoute={nav.selectRoute}
@@ -135,7 +168,9 @@ export default function App() {
               </div>
             </div>
           )}
+          <AnimatePresence mode="popLayout">
           {freeNext && (
+            <Fx id={`free-${freeNext.alert.id}`} from={14}>
             <div className="pointer-events-auto">
               <AlertBanner
                 alert={{ ...freeNext.alert, distanceAlongM: 0, offsetM: 0 }}
@@ -148,7 +183,9 @@ export default function App() {
                 }}
               />
             </div>
+            </Fx>
           )}
+          </AnimatePresence>
           <div className="flex items-end gap-2">
             <div className="pointer-events-auto">
               <SpeedCluster speedKmh={nav.free.speedKmh} limit={nav.free.limitKmh} over={nav.free.overspeed} />
@@ -156,7 +193,8 @@ export default function App() {
             <div className="glass pointer-events-auto flex min-w-0 flex-1 flex-col justify-center self-stretch px-3">
               <div className="label">Guida libera</div>
               <div className="truncate text-[15px] font-semibold">{nav.free.roadName ?? (nav.free.loading ? 'Carico i dati attorno a te…' : 'Strada senza nome')}</div>
-              <div className="text-[12px] text-fg-muted">{nav.free.ahead.length ? `${nav.free.ahead.length} avvisi nei prossimi 2 km` : 'Nessun avviso davanti'}</div>
+              <div className="text-[12px] text-fg-muted">{nav.free.ahead.length ? `${nav.free.ahead.length} avvisi davanti a te` : 'Nessun avviso davanti'}</div>
+              <UpdatedChip at={nav.free.updatedAt} />
             </div>
             <div className="flex flex-col gap-2">
               <button className={`glass pointer-events-auto flex h-12 w-12 items-center justify-center ${settings.muted ? '!bg-bad/90' : ''}`} onClick={() => update({ muted: !settings.muted })} aria-label={settings.muted ? 'Riattiva audio' : 'Silenzia'}>
@@ -190,13 +228,24 @@ export default function App() {
       {navigating && (
         <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 nav-stack landscape:max-w-[440px]" style={safe}>
           <div className="pointer-events-auto space-y-2">
-            {v.nextStep && <ManeuverCard step={v.nextStep} distanceM={v.distToStepM} />}
+            <AnimatePresence mode="popLayout">
+              {v.nextStep && (
+                <Fx id={`step-${v.nextStep.distanceAlongM}`}>
+                  <ManeuverCard step={v.nextStep} distanceM={v.distToStepM} />
+                </Fx>
+              )}
+            </AnimatePresence>
+            {nav.activeRoute?.travelMode !== 'foot' && <div className="px-2"><UpdatedChip at={nav.alertsUpdatedAt} /></div>}
             {nav.mode === 'gps' && nav.gps !== 'ok' && <div className="glass p-3 text-[13px] text-warn">{nav.gpsMessage}</div>}
             {v.offRoute && <div className="glass p-3 text-[14px] font-semibold text-warn">Fuori percorso, ricalcolo…</div>}
+            <AnimatePresence mode="popLayout">
             {v.tutor ? (
-              <TutorCard tutor={v.tutor} />
+              <Fx id="tutor">
+                <TutorCard tutor={v.tutor} />
+              </Fx>
             ) : (
-              nextAlert && (
+              nextAlert && nav.activeRoute?.travelMode !== 'foot' && (
+                <Fx id={`alert-${nextAlert.id}`}>
                 <AlertBanner
                   alert={nextAlert}
                   distanceM={nextAlert.distanceAlongM - v.alongM}
@@ -207,10 +256,20 @@ export default function App() {
                     setToast('Tolta');
                   }}
                 />
+                </Fx>
               )
             )}
-            {v.paceNote && <PaceNoteChip dir={v.paceNote.dir} grade={v.paceNote.grade} short={v.paceNote.short} distanceM={v.paceNote.distanceM} />}
-            <InsightStrip insights={v.insights} />
+            {v.paceNote && (
+              <Fx id={`pace-${v.paceNote.id}`}>
+                <PaceNoteChip dir={v.paceNote.dir} grade={v.paceNote.grade} short={v.paceNote.short} distanceM={v.paceNote.distanceM} />
+              </Fx>
+            )}
+            {v.insights.length > 0 && (
+              <Fx id={`ins-${v.insights.map((i) => i.id).join('|')}`}>
+                <InsightStrip insights={v.insights} />
+              </Fx>
+            )}
+            </AnimatePresence>
             {v.askReport && (
               <AskReportCard
                 label={CATEGORY_LABEL[v.askReport.category]}
@@ -226,7 +285,11 @@ export default function App() {
           <div className="mt-auto space-y-2">
             <div className="flex items-end justify-between gap-2">
               <div className="pointer-events-auto">
-                <SpeedCluster speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} rain={v.rainNow && settings.rainLimits} />
+                {nav.activeRoute?.travelMode === 'foot' ? (
+                  <div className="glass px-4 py-3 text-[15px] font-semibold">A piedi verso l’auto</div>
+                ) : (
+                  <SpeedCluster speedKmh={v.speedKmh} limit={v.limitKmh} over={v.overspeed} rain={v.rainNow && settings.rainLimits} />
+                )}
               </div>
               {!follow && (
                 <button className="glass pointer-events-auto flex h-14 items-center gap-2 px-4 text-[15px] font-semibold" onClick={() => setFollow(true)}>
@@ -341,11 +404,22 @@ export default function App() {
           Tocca lo schermo per attivare la voce
         </div>
       )}
-      {toast && (
-        <div className="glass absolute left-1/2 top-1/3 z-50 -translate-x-1/2 px-5 py-3 text-[15px] font-semibold" role="status">
-          {toast}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast}
+            className="glass absolute left-1/2 top-1/3 z-50 px-5 py-3 text-[15px] font-semibold"
+            style={{ x: '-50%' }}
+            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            role="status"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

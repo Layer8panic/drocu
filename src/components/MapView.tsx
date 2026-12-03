@@ -60,6 +60,8 @@ interface Props {
   engine?: 'auto' | '3d' | 'simple';
   alongM?: number;
   distToStepM?: number;
+  parked?: LatLng | null;
+  walking?: boolean;
   onSelectRoute: (id: string) => void;
   onUserPan: () => void;
 }
@@ -230,6 +232,19 @@ export default function MapView(props: Props) {
     m.fitBounds([[bb.west, bb.south], [bb.east, bb.north]], { padding: { top: 120, bottom: Math.round(window.innerHeight * 0.5), left: 30, right: 30 }, duration: 800, bearing: 0, pitch: 0 });
   }, [routes.map((r) => r.id).join(','), navigating]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // auto parcheggiata sempre visibile sulla mappa
+  const parkedMarker = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    parkedMarker.current?.remove();
+    parkedMarker.current = null;
+    if (!m || !props.parked) return;
+    const el = document.createElement('div');
+    el.innerHTML = '<svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#0E1014" stroke="#3E8BFF" stroke-width="2.5"/><path d="M10 20v-3.5l2-4.5h10l2 4.5V20" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M9 20h16v2.5H9z" fill="#fff"/></svg>';
+    el.setAttribute('aria-label', 'La tua auto parcheggiata');
+    parkedMarker.current = new maplibregl.Marker({ element: el }).setLngLat([props.parked.lng, props.parked.lat]).addTo(m);
+  }, [props.parked?.lat, props.parked?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // meno dettagli inutili quando si naviga
   useEffect(() => {
     const m = map.current;
@@ -270,10 +285,11 @@ export default function MapView(props: Props) {
     vehicleMarker.current.setRotation(headingDeg ?? 0);
     if (follow) {
       // zoom che si adatta alla velocità: più veloce = più lontano
-      // zoom dinamico: più lontano veloce, più vicino in città e prima di una svolta
-      const base = speedKmh > 110 ? 15 : speedKmh > 80 ? 15.6 : speedKmh > 50 ? 16.3 : 17;
+      // zoom continuo come Waze: si allontana man mano che vai più forte, si avvicina prima delle svolte
       const d = props.distToStepM ?? Infinity;
-      const zoom = d < 250 ? Math.max(base, 17.2) : d < 600 ? Math.max(base, 16.4) : base;
+      let zoom = props.walking ? 18 : Math.min(17.6, Math.max(15, 17.6 - Math.max(0, speedKmh - 20) * 0.028));
+      if (!props.walking && d < 300) zoom = Math.max(zoom, 17);
+      else if (!props.walking && d < 700) zoom = Math.max(zoom, 16.3);
       m.easeTo({
         center: [vehicle.lng, vehicle.lat],
         bearing: navigating && headingDeg !== null ? headingDeg : m.getBearing(),

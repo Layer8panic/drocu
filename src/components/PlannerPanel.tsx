@@ -101,21 +101,35 @@ function SearchScreen({
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setBusy(true);
-      try {
-        setItems(await suggest(q, near, ctrl.signal));
-        setErr('');
-      } catch {
-        // riserva: Nominatim
+      const fromNominatim = (r: GeocodeResult[]): Suggestion[] =>
+        r.map((x) => {
+          const parts = x.label.split(',').map((t) => t.trim());
+          // "12, Via Roma, …" → titolo "Via Roma 12"
+          const title = /^\d+[a-z]?$/i.test(parts[0]) && parts[1] ? `${parts[1]} ${parts[0]}` : parts[0];
+          const rest = /^\d+[a-z]?$/i.test(parts[0]) ? parts.slice(2) : parts.slice(1);
+          return { ...x, title, subtitle: rest.filter((t) => !/^Italia$/i.test(t)).slice(0, 3).join(', ') };
+        });
+      // con il numero civico Nominatim è più preciso: si interrogano entrambi e si uniscono i risultati
+      const hasNumber = /\d/.test(q);
+      const [ph, nm] = await Promise.allSettled([
+        suggest(q, near, ctrl.signal),
+        hasNumber ? nominatimAdapter.geocode!(q, { settings, signal: ctrl.signal }) : Promise.resolve([] as GeocodeResult[]),
+      ]);
+      if (ctrl.signal.aborted) return;
+      const a = ph.status === 'fulfilled' ? ph.value : [];
+      let b = nm.status === 'fulfilled' ? fromNominatim(nm.value) : [];
+      if (!a.length && !b.length && !hasNumber) {
         try {
-          const r: GeocodeResult[] = await nominatimAdapter.geocode!(q, { settings, signal: ctrl.signal });
-          setItems(r.map((x) => ({ ...x, title: x.label.split(',')[0], subtitle: x.label.split(',').slice(1, 4).join(',').trim() })));
+          b = fromNominatim(await nominatimAdapter.geocode!(q, { settings, signal: ctrl.signal }));
         } catch {
-          if (!ctrl.signal.aborted) setErr('Ricerca non disponibile. Controlla la connessione.');
+          /* niente */
         }
-      } finally {
-        if (!ctrl.signal.aborted) setBusy(false);
       }
-    }, 280);
+      const merged = [...b, ...a].filter((x, i, arr) => arr.findIndex((y) => Math.abs(y.coordinates.lat - x.coordinates.lat) < 0.0003 && Math.abs(y.coordinates.lng - x.coordinates.lng) < 0.0003) === i);
+      setItems(merged.slice(0, 8));
+      setErr(merged.length ? '' : ph.status === 'rejected' && nm.status === 'rejected' ? 'Ricerca non disponibile. Controlla la connessione.' : 'Nessun risultato. Prova con via, numero e città.');
+      setBusy(false);
+    }, 350);
     return () => {
       clearTimeout(t);
       ctrl.abort();
@@ -185,6 +199,7 @@ function Row({ icon, title, subtitle, onClick, accent }: { icon: ReactNode; titl
 
 function RouteCard({ r, active, onClick, profile, weather, wins }: { r: NavRoute; active: boolean; onClick: () => void; profile: AppSettings['profile']; weather: string | null; wins: RouteGoal[] }) {
   const m = routeMetrics(r, profile);
+  const foot = r.travelMode === 'foot';
   const counts = r.alerts.reduce<Partial<Record<NavRoute['alerts'][number]['category'], number>>>((acc, a) => {
     if (a.category !== 'tutor_end') acc[a.category] = (acc[a.category] ?? 0) + 1;
     return acc;
@@ -202,13 +217,15 @@ function RouteCard({ r, active, onClick, profile, weather, wins }: { r: NavRoute
         <span className="num text-[15px] text-fg-muted">{formatDistance(r.distanceM)}</span>
       </div>
       <div className="mt-1 truncate text-[14px] text-fg-muted">{r.name}</div>
-      {wins.length > 0 && (
+      {foot && <div className="mt-1 text-[13px] text-fg-muted">A piedi, percorso pedonale</div>}
+      {!foot && wins.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {wins.map((g) => (
             <span key={g} className="chip bg-accent/20 text-accent">{GOAL_LABEL[g]}</span>
           ))}
         </div>
       )}
+      {!foot && (
       <div className="num mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-fg-muted">
         <span>{profile === 'ev' ? `≈ ${m.energyKwh.toFixed(1)} kWh` : `≈ ${m.fuelL.toFixed(1).replace('.', ',')} L`}</span>
         <span>≈ {m.costEur.toFixed(2).replace('.', ',')} €</span>
@@ -216,9 +233,10 @@ function RouteCard({ r, active, onClick, profile, weather, wins }: { r: NavRoute
         {m.curves > 0 && <span>{m.curves === 1 ? '1 curva stretta' : `${m.curves} curve strette`}</span>}
         <span>{Math.round(m.majorShare * 100)}% strade principali</span>
       </div>
-      <div className={`mt-1 text-[13px] font-medium ${!r.trafficSources.length ? 'text-fg-dim' : delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
+      )}
+      {!foot && <div className={`mt-1 text-[13px] font-medium ${!r.trafficSources.length ? 'text-fg-dim' : delayed ? 'text-bad' : r.trafficDelayS > 60 ? 'text-warn' : 'text-ok'}`}>
         {r.trafficDelayS > 60 ? `+${formatDuration(r.trafficDelayS)} di traffico` : r.trafficSources.length ? 'Traffico scorrevole' : 'Traffico non disponibile'}
-      </div>
+      </div>}
       {weather && (
         <div className="mt-1 flex items-center gap-1.5 text-[13px] text-fg-muted">
           <CloudSun size={14} aria-hidden="true" /> {weather}
@@ -274,7 +292,7 @@ export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: 
   const [msg, setMsg] = useState('');
   const [locating, setLocating] = useState(false);
 
-  const go = async (to: Suggestion, from: Suggestion | null = origin) => {
+  const go = async (to: Suggestion, from: Suggestion | null = origin, mode: 'car' | 'foot' = 'car') => {
     setMsg('');
     let start: LatLng | null = from?.coordinates ?? null;
     if (!start) {
@@ -286,7 +304,7 @@ export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: 
         return;
       }
     }
-    await nav.plan(start, { label: to.title, coordinates: to.coordinates });
+    await nav.plan(start, { label: to.title, coordinates: to.coordinates }, false, false, mode);
   };
 
   const hasRoutes = nav.routes.length > 0 || nav.planning;
@@ -356,10 +374,10 @@ export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: 
               const p = nav.parked!;
               const s: Suggestion = { title: 'La tua auto', subtitle: p.label, label: 'La tua auto', coordinates: p.coordinates };
               setDest(s);
-              void go(s);
+              void go(s, null, 'foot');
             }}
           >
-            <div className="text-[14px] font-semibold">Torna all’auto</div>
+            <div className="text-[14px] font-semibold">Torna all’auto a piedi</div>
             <div className="truncate text-[12px] text-fg-muted">
               Parcheggiata alle {new Date(nav.parked.time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · {nav.parked.label}
             </div>
@@ -417,6 +435,7 @@ export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: 
               {nav.warnings.map((w) => (
                 <div key={w} className="mb-2 rounded-2xl bg-warn/15 p-3 text-[13px] text-warn">{w}</div>
               ))}
+              {nav.activeRoute?.travelMode !== 'foot' && (<>
               <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" style={{ scrollbarWidth: 'none' }} role="radiogroup" aria-label="Criterio percorso">
                 {(Object.keys(GOAL_LABEL) as RouteGoal[]).map((g) => (
                   <button
@@ -436,6 +455,7 @@ export default function PlannerPanel({ nav, settings, onOpenSettings, onGoal }: 
                 ))}
               </div>
               <p className="mb-2 text-[12px] text-fg-muted">{GOAL_HINT[goal]}{nav.routes.length === 1 ? ' · un solo percorso trovato' : ''}</p>
+              </>)}
               <div className="space-y-2">
                 {nav.routes.map((r) => (
                   <RouteCard

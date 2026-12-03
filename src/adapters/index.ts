@@ -1,9 +1,9 @@
 import type { AppSettings, LatLng, NavRoute, RoadAlert, SourceId } from '../types/navigation';
-import { dedupeAlerts, projectAlertsOnRoute } from '../engine/alertEngine';
+import { dedupeAlerts, onlyFresh, projectAlertsOnRoute } from '../engine/alertEngine';
 import { buildNavRoute, mergeSpeedLimits, rankRoutes, similarRoutes } from '../engine/metaRouter';
 import { densify, haversine } from '../engine/geoMath';
 import { DEMO_END, DEMO_SPEED_LIMITS, DEMO_START, demoRawRoute } from '../data/demoRoute';
-import { osrmAdapter } from './osrmAdapter';
+import { fetchWalkingRoutes, osrmAdapter } from './osrmAdapter';
 import { nominatimAdapter } from './nominatimAdapter';
 import { overpassAdapter } from './overpassAdapter';
 import { hereLiveAdapter, orsAdapter, tomtomLiveAdapter } from './liveKeyAdapters';
@@ -92,7 +92,7 @@ export async function collectAlertsForRoute(
       }
     }),
   );
-  const all = filterHidden([...areaAlerts, ...lists.flat()]);
+  const all = onlyFresh(filterHidden([...areaAlerts, ...lists.flat()]));
   const merged = dedupeAlerts(all, { radiusM: s.dedupRadiusM, maxHeadingDiffDeg: s.maxHeadingDiffDeg });
   return { ...route, alerts: projectAlertsOnRoute(merged, route) };
 }
@@ -162,13 +162,26 @@ export async function planRoutes(
   to: LatLng,
   settings: AppSettings,
   signal?: AbortSignal,
-  opts: { demo?: boolean } = {},
+  opts: { demo?: boolean; mode?: 'car' | 'foot' } = {},
 ): Promise<PlanResult> {
   const ctx: AdapterContext = { settings, signal };
   const status: StatusMap = {};
   const warnings: string[] = [];
   let raws: RawRoute[] = [];
 
+  if (opts.mode === 'foot') {
+    // a piedi: solo il percorso pedonale, niente autovelox, traffico o limiti
+    try {
+      raws = await fetchWalkingRoutes(from, to, ctx);
+      setStatus(status, 'osrm', { state: 'live', count: raws.length });
+    } catch (e) {
+      setStatus(status, 'osrm', { state: 'error', message: errMsg(e) });
+      warnings.push('Percorso a piedi non disponibile: mostro la linea d’aria.');
+      raws = [{ ...straightLineRoute(from, to), travelMode: 'foot', durationS: haversine(from, to) / 1.3 }];
+    }
+    const walk = raws.slice(0, 1).map((r) => ({ ...buildNavRoute(r), speedLimits: [], isUnifiedBest: true }));
+    return { routes: walk, status, warnings };
+  }
   if (opts.demo) {
     raws = [demoRawRoute()];
     setStatus(status, 'demo', { state: 'model' });
@@ -208,7 +221,7 @@ export async function planRoutes(
     }
     routes.push(r);
   }
-  routes = routes.slice(0, 4);
+  routes = routes.slice(0, 5);
 
   // max 6 s di attesa: i percorsi compaiono subito, gli avvisi lenti arrivano dopo (refreshAllAlerts)
   const area = await fetchAreaAlerts(routes, ctx, status, 6000);

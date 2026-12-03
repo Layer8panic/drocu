@@ -132,6 +132,8 @@ export interface NavRoute {
   elevationGainM?: number;
   /** true solo per il tracciato dimostrativo offline */
   isDemo?: boolean;
+  /** a piedi: niente autovelox né limiti */
+  travelMode?: 'car' | 'foot';
 }
 
 export interface EvEstimate {

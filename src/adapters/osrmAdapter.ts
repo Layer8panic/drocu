@@ -73,21 +73,41 @@ export const osrmAdapter: NavigationDataAdapter = {
   async fetchRoutes(from: LatLng, to: LatLng, ctx: AdapterContext) {
     const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
     const q = 'alternatives=3&overview=full&geometries=geojson&steps=true';
-    let lastErr: unknown;
-    for (const base of ENDPOINTS) {
-      try {
-        const data = await fetchJson<OsrmResponse>(`${base}/route/v1/driving/${coords}?${q}`, {
-          source: 'osrm',
-          timeoutMs: 15000,
-          cacheTtlMs: 5 * 60_000,
-          signal: ctx.signal,
-        });
-        if (data.code !== 'Ok' || !data.routes?.length) throw new Error(`OSRM: ${data.code}`);
-        return data.routes.map((r, i) => parseOsrmRoute(r, i));
-      } catch (e) {
-        lastErr = e;
+    const ask = async (extra: string) => {
+      let lastErr: unknown;
+      for (const base of ENDPOINTS) {
+        try {
+          const data = await fetchJson<OsrmResponse>(`${base}/route/v1/driving/${coords}?${q}${extra}`, {
+            source: 'osrm',
+            timeoutMs: 15000,
+            cacheTtlMs: 5 * 60_000,
+            signal: ctx.signal,
+          });
+          if (data.code !== 'Ok' || !data.routes?.length) throw new Error(`OSRM: ${data.code}`);
+          return data.routes;
+        } catch (e) {
+          lastErr = e;
+        }
       }
-    }
-    throw lastErr;
+      throw lastErr;
+    };
+    // tre richieste in parallelo: normale, senza pedaggi, senza autostrade → alternative davvero diverse
+    const [base, noToll, noMotorway] = await Promise.allSettled([ask(''), ask('&exclude=toll'), ask('&exclude=motorway')]);
+    if (base.status === 'rejected') throw base.reason;
+    const out = base.value.map((r, i) => parseOsrmRoute(r, i));
+    if (noToll.status === 'fulfilled') out.push({ ...parseOsrmRoute(noToll.value[0], 0), name: `Senza pedaggi${noToll.value[0].legs[0]?.summary ? ' · ' + noToll.value[0].legs[0].summary : ''}` });
+    if (noMotorway.status === 'fulfilled') out.push({ ...parseOsrmRoute(noMotorway.value[0], 0), name: `Senza autostrade${noMotorway.value[0].legs[0]?.summary ? ' · ' + noMotorway.value[0].legs[0].summary : ''}` });
+    return out;
   },
 };
+
+/** Percorso a piedi (server OSRM pedonale di FOSSGIS, gratuito): per tornare all'auto. */
+export async function fetchWalkingRoutes(from: LatLng, to: LatLng, ctx: AdapterContext): Promise<RawRoute[]> {
+  const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
+  const data = await fetchJson<OsrmResponse>(
+    `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${coords}?alternatives=false&overview=full&geometries=geojson&steps=true`,
+    { source: 'osrm', timeoutMs: 15000, cacheTtlMs: 5 * 60_000, signal: ctx.signal },
+  );
+  if (data.code !== 'Ok' || !data.routes?.length) throw new Error(`OSRM a piedi: ${data.code}`);
+  return data.routes.map((r, i) => ({ ...parseOsrmRoute(r, i), name: 'A piedi', travelMode: 'foot' as const, segmentSpeeds: [] }));
+}

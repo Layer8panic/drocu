@@ -26,6 +26,7 @@ export interface RawRoute {
   /** velocità medie per tratto, servono a stimare i limiti quando OSM non ha il dato */
   segmentSpeeds?: { fromM: number; toM: number; kmh: number; ref?: string }[];
   isDemo?: boolean;
+  travelMode?: 'car' | 'foot';
 }
 
 export interface RouteEnrichment {

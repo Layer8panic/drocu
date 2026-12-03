@@ -1,5 +1,5 @@
 import type { RouteAlert, VehicleProfile } from '../types/navigation';
-import { CATEGORY_LABEL, sourcesLabel } from '../adapters/sources';
+import { CATEGORY_LABEL } from '../adapters/sources';
 import { limitFor } from '../engine/alertEngine';
 
 /* ------------------------------------------------------------------ */
@@ -247,8 +247,8 @@ function spokenDistance(m: number): string {
 export function alertSpeech(alert: RouteAlert, distanceM: number, profile: VehicleProfile): SpeechItem {
   const label = CATEGORY_LABEL[alert.category].toLowerCase();
   const lim = limitFor(alert.speedLimitKmh, profile);
-  const src = alert.sources.filter((s) => s !== 'demo');
-  const by = src.length ? `, segnalato da ${sourcesLabel(src)}` : '';
+  // i nomi delle fonti si vedono a schermo: a voce si confondono (e la sintesi li storpia)
+  const by = '';
   const limTxt = lim ? `, limite ${lim}` : '';
   let text = `Tra ${spokenDistance(distanceM)} ${label}${by}${limTxt}`;
   if (alert.category === 'tutor_start') text = `Tra ${spokenDistance(distanceM)} inizio tratto Tutor${limTxt}. Controllo velocità media${by}`;

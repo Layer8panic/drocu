@@ -66,7 +66,7 @@ interface TomTomIncidentsResp {
   incidents: {
     type: string;
     geometry: { type: 'Point' | 'LineString'; coordinates: number[] | number[][] };
-    properties: { id: string; iconCategory: number; magnitudeOfDelay?: number; events?: { description: string }[]; endTime?: string | null };
+    properties: { id: string; iconCategory: number; magnitudeOfDelay?: number; events?: { description: string }[]; startTime?: string | null; endTime?: string | null };
   }[];
 }
 
@@ -119,7 +119,7 @@ export const tomtomLiveAdapter: NavigationDataAdapter = {
 
   async fetchAreaAlerts(routes, ctx) {
     const key = keyFor.tomtom(ctx.settings.apiKeys.tomtom);
-    const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},endTime}}}';
+    const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},startTime,endTime}}}';
     const results = await Promise.allSettled(
       routeChunksBBoxes(routes).map((b) =>
         fetchJson<TomTomIncidentsResp>(
@@ -141,7 +141,8 @@ export const tomtomLiveAdapter: NavigationDataAdapter = {
           headingDeg: h,
           sources: ['tomtom'],
           confidenceScore: 85,
-          updatedAt: Date.now(),
+          // incidenti e code: contano dall'inizio dell'evento, i più vecchi di 30 minuti vengono scartati
+          updatedAt: inc.properties.startTime ? Math.max(Date.parse(inc.properties.startTime), Date.now() - 25 * 60_000) : Date.now(),
           expiresAt: inc.properties.endTime ? Date.parse(inc.properties.endTime) : Date.now() + 3600_000,
           description: inc.properties.events?.[0]?.description,
         });

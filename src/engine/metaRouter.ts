@@ -90,6 +90,7 @@ export function buildNavRoute(raw: RawRoute): NavRoute {
     speedLimits: estimateSpeedLimits(raw, total),
     alerts: [],
     isDemo: raw.isDemo,
+    travelMode: raw.travelMode ?? 'car',
   };
 }
 

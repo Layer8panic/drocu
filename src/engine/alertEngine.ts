@@ -127,6 +127,15 @@ export function dedupeAlerts(alerts: RoadAlert[], opts: DedupOptions): RoadAlert
   return clusters.map((c) => c.alert);
 }
 
+/** Segnalazioni che cambiano di continuo: valgono solo se recenti. */
+const TEMPORARY = new Set(['mobile_camera', 'police_check', 'accident', 'hazard', 'congestion']);
+export const FRESH_MS = 30 * 60_000;
+
+/** Tiene solo le segnalazioni temporanee dell'ultima mezz'ora (le tue restano fino alla scadenza). */
+export function onlyFresh<T extends RoadAlert>(alerts: T[], now = Date.now()): T[] {
+  return alerts.filter((a) => !TEMPORARY.has(a.category) || a.sources.includes('user') || now - a.updatedAt <= FRESH_MS);
+}
+
 /* ------------------------------------------------------------------ */
 /* Proiezione degli avvisi sul percorso                                */
 /* ------------------------------------------------------------------ */
@@ -140,7 +149,7 @@ export interface ProjectOptions {
 export function projectAlertsOnRoute(
   alerts: RoadAlert[],
   route: Pick<NavRoute, 'geometry' | 'cumulative'>,
-  opts: ProjectOptions = { corridorM: 45, maxHeadingToRouteDeg: 75 },
+  opts: ProjectOptions = { corridorM: 25, maxHeadingToRouteDeg: 60 },
 ): RouteAlert[] {
   const bb = bboxOf(route.geometry, opts.corridorM + 50);
   const out: RouteAlert[] = [];
