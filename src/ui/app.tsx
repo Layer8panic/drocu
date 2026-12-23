@@ -42,7 +42,7 @@ function MapBox() {
       handle?.destroy();
     };
   }, []);
-  return <div class="map" ref={box} role="application" aria-label="Mappa" />;
+  return <><div class="map" ref={box} role="application" aria-label="Mappa" /><div class="haze" /></>;
 }
 
 export function App() {
@@ -53,7 +53,7 @@ export function App() {
 
   useEffect(() => {
     N.locate();
-    addEventListener('pointerdown', N.firstTouch, { once: true });
+    addEventListener('click', N.firstTouch);
     // i dati notturni si scaricano a telefono tranquillo, così ci sono anche senza rete
     const warm = setTimeout(() => void Promise.allSettled([loadCameras(), loadZones(), fuelMeta()]), 4000);
     const p = N.fromLink();
@@ -66,9 +66,10 @@ export function App() {
     const off = effect(() => {
       const n = S.night.value;
       document.documentElement.dataset.theme = n ? 'night' : 'day';
+      document.documentElement.dataset.look = S.settings.value.look;
       document.querySelector('meta[name=theme-color]')?.setAttribute('content', n ? '#0f1415' : '#e9ece8');
     });
-    return () => (clearTimeout(warm), removeEventListener('hashchange', onHash), off());
+    return () => (clearTimeout(warm), removeEventListener('hashchange', onHash), removeEventListener('click', N.firstTouch), off());
   }, []);
 
   // la mappa deve sapere quanto spazio le rubano i pannelli

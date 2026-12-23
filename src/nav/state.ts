@@ -11,7 +11,7 @@ import type { Gps } from './device.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, theme: 'auto', northUp: false, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, theme: 'auto', look: 'neon', northUp: false, keys: { tomtom: '', here: '' },
 };
 
 function initial(): Settings {
@@ -36,6 +36,7 @@ export const driving = computed(() => mode.value === 'drive' || mode.value === '
 export const gps = signal<Gps>('off');
 export const fix = signal<Fix | null>(null);
 export const compassDeg = signal<number | null>(null);
+export const neon = computed(() => settings.value.look === 'neon');
 export const online = signal(typeof navigator === 'undefined' || navigator.onLine !== false);
 
 export interface Trip { from: Place | null; to: Place; stops: Place[]; foot?: boolean }
@@ -98,6 +99,7 @@ if (typeof window !== 'undefined') {
 }
 export const night = computed(() => {
   void tick.value;
+  if (settings.value.look === 'neon') return true;
   const t = settings.value.theme;
   if (t !== 'auto') return t === 'night';
   const p = fix.peek() ?? { lat: 42.5, lng: 12.5 };

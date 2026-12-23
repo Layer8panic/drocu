@@ -76,3 +76,67 @@ export function mapStyle(night: boolean): StyleSpecification {
     ],
   };
 }
+
+/**
+ * Città al neon: terreno quasi nero con la griglia, palazzi come ologrammi rossi, strade che si accendono
+ * man mano che contano di più. Il giallo resta solo al tuo percorso.
+ */
+export function neonStyle(): StyleSpecification {
+  const src = { source: 'omt' };
+  const e = (x: unknown) => x as ExpressionSpecification;
+  const h = e(['coalesce', ['get', 'render_height'], 8]);
+  const roads: [id: string, classes: string[], core: string, glow: string, width: number[], min: number][] = [
+    ['service', ['service', 'track'], '#3b1530', '#ff2f5f', [14, 0.5, 18, 5], 14],
+    ['minor', ['minor', 'busway'], '#66203f', '#ff2f5f', [12.5, 0.5, 15, 2.6, 18, 12], 12.5],
+    ['tertiary', ['tertiary'], '#a32a50', '#ff2f5f', [10, 0.6, 15, 4, 18, 16], 10],
+    ['secondary', ['secondary'], '#e23a63', '#ff2f5f', [8.5, 0.7, 15, 5, 18, 19], 8.5],
+    ['primary', ['primary'], '#1fb6d6', '#19d3ff', [7, 0.8, 15, 6.5, 18, 23], 7],
+    ['trunk', ['trunk'], '#23cdec', '#19d3ff', [6, 0.9, 15, 7.5, 18, 26], 6],
+    ['motorway', ['motorway'], '#5ff4ff', '#19e6ff', [5, 1, 15, 8.5, 18, 28], 5],
+  ];
+  const part = (k: 'glow' | 'edge' | 'core') => roads.filter(([id]) => k !== 'glow' || !['service', 'minor'].includes(id)).map<LayerSpecification>(([id, classes, core, glow, width, min]) => {
+    const wide = (m: number, a: number) => w(...width.map((v, i) => (i % 2 ? v * m + a : v)));
+    return {
+      id: `${id}-${k}`, type: 'line', ...src, 'source-layer': 'transportation', minzoom: min, filter: all(line, cls(...classes)), layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: k === 'glow' ? { 'line-color': glow, 'line-width': wide(2.4, 5), 'line-blur': wide(1.6, 4), 'line-opacity': id === 'motorway' || id === 'trunk' ? 0.42 : 0.24 }
+        : k === 'edge' ? { 'line-color': core, 'line-width': wide(1, 1.4), 'line-opacity': e(['match', ['get', 'brunnel'], 'tunnel', 0.35, 1]) }
+        : { 'line-color': e(['interpolate', ['linear'], ['zoom'], 14, core, 16, '#0d0913']), 'line-width': wide(0.86, 0) },
+    } as LayerSpecification;
+  });
+  const txt = (color: string) => ({ 'text-color': color, 'text-halo-color': '#07050b', 'text-halo-width': 1.8 });
+  const font = ['Barlow Semi Condensed SemiBold'], bold = ['Barlow Semi Condensed Bold'];
+  const UP = e(['upcase', NAME]);
+  return {
+    version: 8,
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenMapTiles, OpenFreeMap' } },
+    sky: { 'sky-color': '#0a0512', 'horizon-color': '#ff2f5f', 'fog-color': '#2a0a24', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.8, 'fog-ground-blend': 0.6 },
+    light: { anchor: 'viewport', color: '#ffd9e4', intensity: 0.35 },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#08060d' } },
+      { id: 'built', type: 'fill', ...src, 'source-layer': 'landuse', filter: cls('residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood'), paint: { 'fill-color': '#120a18' } },
+      { id: 'wood', type: 'fill', ...src, 'source-layer': 'landcover', filter: cls('wood', 'grass', 'farmland', 'wetland'), paint: { 'fill-color': '#07131a', 'fill-opacity': 0.8 } },
+      { id: 'park', type: 'fill', ...src, 'source-layer': 'park', minzoom: 9, paint: { 'fill-color': '#06202a', 'fill-opacity': 0.45 } },
+      { id: 'water', type: 'fill', ...src, 'source-layer': 'water', filter: e(['!=', ['get', 'brunnel'], 'tunnel']), paint: { 'fill-color': '#04283a' } },
+      { id: 'shore', type: 'line', ...src, 'source-layer': 'water', filter: e(['!=', ['get', 'brunnel'], 'tunnel']), paint: { 'line-color': '#17a9c9', 'line-width': 1.2, 'line-opacity': 0.7 } },
+      { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': '#0c5870', 'line-width': w(9, 0.5, 14, 1.6, 18, 6) } },
+      { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: e(['<=', ['get', 'admin_level'], 4]), paint: { 'line-color': '#ff2f5f', 'line-width': 1, 'line-dasharray': [6, 3], 'line-opacity': 0.5 } },
+      { id: 'rail', type: 'line', ...src, 'source-layer': 'transportation', minzoom: 12, filter: all(line, cls('rail', 'transit')), paint: { 'line-color': '#7a5cff', 'line-width': w(12, 0.5, 18, 2.5), 'line-dasharray': [6, 3], 'line-opacity': 0.6 } },
+      ...part('glow'), ...part('edge'), ...part('core'),
+      { id: 'plots', type: 'line', ...src, 'source-layer': 'building', minzoom: 14, paint: { 'line-color': '#ff2f5f', 'line-width': w(14, 0.4, 18, 1.8), 'line-opacity': 0.7 } },
+      {
+        id: 'houses', type: 'fill-extrusion', ...src, 'source-layer': 'building', minzoom: 14.5,
+        paint: { 'fill-extrusion-pattern': e(['step', h, 'holo-low', 18, 'holo-high']), 'fill-extrusion-height': e(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, h]), 'fill-extrusion-base': e(['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': 0.82 },
+      },
+      { id: 'river-name', type: 'symbol', ...src, 'source-layer': 'waterway', minzoom: 13, layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': 12, 'text-letter-spacing': 0.12 }, paint: txt('#3cc3df') },
+      { id: 'road-name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 13, filter: cls('minor', 'service', 'tertiary', 'secondary', 'primary', 'trunk'), layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': e(['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15]), 'text-letter-spacing': 0.06, 'text-max-angle': 32, 'symbol-spacing': 340 }, paint: txt('#8df3ff') },
+      {
+        id: 'road-ref', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 8, filter: all(['has', 'ref'], ['<=', ['length', ['get', 'ref']], 6], cls('motorway', 'trunk', 'primary', 'secondary')),
+        layout: { 'symbol-placement': ['step', ['zoom'], 'point', 11, 'line'] as never, 'symbol-spacing': 420, 'text-field': e(['get', 'ref']), 'text-font': bold, 'text-size': 13, 'text-rotation-alignment': 'viewport', 'icon-image': e(['concat', 'shield-', ['match', ['get', 'class'], 'motorway', 'green', 'blue']]), 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 5, 2, 5], 'icon-rotation-alignment': 'viewport' },
+        paint: { 'text-color': '#ffffff' },
+      },
+      { id: 'place-small', type: 'symbol', ...src, 'source-layer': 'place', minzoom: 11, filter: cls('village', 'hamlet', 'suburb', 'neighbourhood'), layout: { 'text-field': UP, 'text-font': font, 'text-size': 13, 'text-letter-spacing': 0.14, 'text-max-width': 8 }, paint: txt('#ff8fab') },
+      { id: 'place-town', type: 'symbol', ...src, 'source-layer': 'place', minzoom: 8, maxzoom: 15, filter: cls('town'), layout: { 'text-field': UP, 'text-font': bold, 'text-size': 15, 'text-letter-spacing': 0.14 }, paint: txt('#ffd3de') },
+      { id: 'place-city', type: 'symbol', ...src, 'source-layer': 'place', maxzoom: 14, filter: cls('city'), layout: { 'text-field': UP, 'text-font': bold, 'text-size': e(['interpolate', ['linear'], ['zoom'], 5, 12, 11, 22]), 'text-letter-spacing': 0.16 }, paint: txt('#ffffff') },
+    ],
+  };
+}

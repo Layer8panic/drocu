@@ -36,7 +36,7 @@ export class Locator {
     // salto impossibile (oltre 300 km/h): è un riflesso, si ignora
     if (l && dt < 8 && d / dt > 84 && c.accuracy > 20) return;
     const speed = c.speed !== null && c.speed >= 0 ? c.speed : l && dt < 10 && d > Math.min(4, c.accuracy / 2) ? d / dt : 0;
-    const heading = c.heading !== null && !Number.isNaN(c.heading) && speed > 0.8 ? c.heading : l && d > 6 && speed > 1 ? bearing(l, p) : l?.heading ?? null;
+    const heading = c.heading !== null && c.heading >= 0 && speed > 0.8 ? c.heading : l && d > 6 && speed > 1 ? bearing(l, p) : l?.heading ?? null;
     this.last = { ...p, speed: speed < 0.6 ? 0 : speed, heading, acc: c.accuracy, t: timestamp };
     this.onState(c.accuracy > 60 ? 'weak' : 'ok');
     this.onFix(this.last);
@@ -63,13 +63,13 @@ export function awake(on: boolean) {
 }
 
 /** Bussola, per girare la freccia da fermo. Su iPhone va chiesta dopo un tocco. */
-export async function compass(cb: (deg: number) => void) {
+export async function compass(cb: (deg: number) => void): Promise<boolean> {
   const D = (globalThis as { DeviceOrientationEvent?: typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
-  if (!D) return;
+  if (!D) return true;
   try {
-    if (D.requestPermission && (await D.requestPermission()) !== 'granted') return;
+    if (D.requestPermission && (await D.requestPermission()) !== 'granted') return true;
   } catch {
-    return;
+    return false; // non era un tocco valido: si riprova al prossimo
   }
   let t = 0;
   addEventListener('deviceorientation', (e) => {
@@ -79,4 +79,5 @@ export async function compass(cb: (deg: number) => void) {
     t = Date.now();
     cb((h + (screen.orientation?.angle ?? 0)) % 360);
   });
+  return true;
 }

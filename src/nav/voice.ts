@@ -1,16 +1,14 @@
 /** Voce e suoni. Su iPhone si sbloccano solo dopo un tocco. */
 let ctx: AudioContext | null = null;
-let ready = false;
+let spoke = false;
 
+/** Va chiamata dentro un tocco completo (click): Safari ignora l'inizio del tocco. */
 export function unlock() {
-  if (ready) return;
-  ready = true;
   try {
-    // la musica si abbassa invece di fermarsi (Safari 16.4 e successivi)
-    const nav = navigator as Navigator & { audioSession?: { type: string } };
-    if (nav.audioSession) nav.audioSession.type = 'transient';
-    ctx = new AudioContext();
-    void ctx.resume();
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') void ctx.resume();
+    if (spoke) return;
+    spoke = true;
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     speechSynthesis.speak(u);

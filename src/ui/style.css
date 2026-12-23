@@ -227,6 +227,39 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; margin: 0; }
 .me i { grid-area: 1/1; width: 22px; height: 22px; border-radius: 50%; background: #ffc800; border: 3px solid #111615; display: none; }
 .me.still i { display: block; } .me.still svg { display: none; } .me.guess { opacity: .55; }
 
+/* ---- neon ---- */
+.haze { display: none; }
+[data-look='neon'] {
+  --bg: #08060d; --panel: #0d0a14; --raise: #1d1526; --line: #43203a; --ink: #eefcff; --mute: #9fb9c4; --press: #2c1d38;
+  --gold: #fff200; --on-gold: #0a0710; --red: #ff4d74; --amber: #ffb13d; --blue: #55d6ff; --violet: #c69bff; --ok: #2dffa8; --r: 4px;
+  --cut: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+}
+[data-look='neon'] .haze { display: block; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#ff2f5f24, transparent 34%), radial-gradient(120% 80% at 50% 60%, transparent 55%, #05030ab8), repeating-linear-gradient(#0000 0 3px, #00000026 3px 4px); }
+[data-look='neon'] :is(.foot, .alert, .tip, .ask, .tutor, .note, .tripbar, .speed, .simbar) { border: 1px solid #19d3ff66; border-left: 4px solid #ff2f5f; border-radius: 4px; }
+[data-look='neon'] :is(.home, .planner, .pincard, .sheet) { border-radius: 4px 4px 0 0; border-top: 2px solid #ff2f5f; }
+[data-look='neon'] :is(.finder, .cta, .wide, .tile, .mini, .route, .chips button, .seg, .seg button, .grid button, .links > *, .searchbar, .ghost, .card, .field input:not([type='range']), .field select, .toast span) { border-radius: 3px; }
+[data-look='neon'] :is(.finder, .cta, .wide, .grid button, .chips button) { clip-path: var(--cut); }
+[data-look='neon'] :is(.finder, .cta, .chips button, h2, h3) { text-transform: uppercase; letter-spacing: .05em; }
+[data-look='neon'] h3 { color: #55d6ff; }
+[data-look='neon'] .round { border-radius: 4px; }
+[data-look='neon'] .stack .round, [data-look='neon'] .corner .round { border: 1px solid #19d3ff80; color: #8df3ff; }
+[data-look='neon'] .round.gold { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+[data-look='neon'] .round.red { background: #ff2f5f; color: #14020a; }
+[data-look='neon'] .sign { border-radius: 4px; border: 2px solid currentColor; clip-path: var(--cut); }
+[data-look='neon'] .sign::after { inset: auto 0 0 auto; width: 22px; height: 22px; border: 0; border-radius: 0; background: linear-gradient(135deg, transparent 38%, currentColor 38% 50%, transparent 50%); }
+[data-look='neon'] .sign.green { background: #03150f; color: #35ffab; } [data-look='neon'] .sign.blue { background: #04101f; color: #55d6ff; } [data-look='neon'] .sign.white { background: #100b18; color: #f6fdff; }
+[data-look='neon'] .sign .to { color: #fff; }
+[data-look='neon'] :is(.lanes, .after) { border-color: rgb(255 255 255 / .22); }
+[data-look='neon'] .lanes .on { background: currentColor; color: inherit; } [data-look='neon'] .lanes .on svg { color: #0a0710; }
+[data-look='neon'] .plate { background: #0b3f8f; color: #fff; } [data-look='neon'] .green .plate { background: #00764c; }
+[data-look='neon'] :is(.speed.over, .tutor.over) { background: #ff2f5f; color: #14020a; border-color: #ff2f5f; } [data-look='neon'] :is(.speed.over, .tutor.over) small { color: #14020a; }
+[data-look='neon'] .kmh strong { color: #fff200; } [data-look='neon'] .speed.over strong { color: #14020a; }
+[data-look='neon'] .chips [aria-checked='true'], [data-look='neon'] .seg [aria-checked='true'] { background: #19d3ff; color: #04131a; }
+[data-look='neon'] .ribbon .lane { background: #0d0a14; border-color: #19d3ff; border-radius: 2px; } [data-look='neon'] .ribbon .lane::after { background: repeating-linear-gradient(#ff2f5f 0 8px, transparent 8px 16px); }
+[data-look='neon'] .mk { border-radius: 4px; } [data-look='neon'] .mk-red { background: #ff2f5f; } [data-look='neon'] .mk-poi { background: #06283a; border-color: #19d3ff; color: #c9f8ff; }
+[data-look='neon'] .me path { fill: #fff200; stroke: #0a0710; } [data-look='neon'] .me::before { content: ''; grid-area: 1/1; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #19e6ff; animation: ping 2s ease-out infinite; }
+@keyframes ping { from { transform: scale(.4); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+
 /* ---- telefono di traverso, in auto ---- */
 @media (orientation: landscape) and (max-height: 560px) {
   .drive { grid-template-columns: min(46%, 390px) 1fr auto; grid-template-rows: auto 1fr; }

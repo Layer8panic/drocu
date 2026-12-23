@@ -9,7 +9,7 @@ import { CAT, it } from '../core/format.ts';
 import * as S from '../nav/state.ts';
 import { reverse } from '../data/search.ts';
 import { tomtomKey } from '../data/traffic.ts';
-import { mapStyle } from './mapstyle.ts';
+import { mapStyle, neonStyle } from './mapstyle.ts';
 import { inset } from './map-shared.ts';
 import type { MapHandle } from './map-shared.ts';
 import { catSvg, iconSvg } from './icons.tsx';
@@ -18,6 +18,7 @@ gl.setWorkerUrl(workerUrl);
 
 type Pt = [number, number];
 const xy = (p: LL): Pt => [p.lng, p.lat];
+const styleNow = () => (S.neon.peek() ? neonStyle() : mapStyle(S.night.peek()));
 const fc = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features });
 const lineOf = (c: Pt[], properties = {}): Feature => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: c } });
 
@@ -39,7 +40,7 @@ const el = (cls: string, html: string, label?: string) => {
 export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHandle {
   const start = S.fix.peek();
   const map = new gl.Map({
-    container: box, style: mapStyle(S.night.peek()), center: start ? xy(start) : [12.2, 42.6], zoom: start ? 14 : 5.3,
+    container: box, style: styleNow(), center: start ? xy(start) : [12.2, 42.6], zoom: start ? 14 : 5.3,
     maxPitch: 65, attributionControl: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 150,
   });
   map.touchZoomRotate.disableRotation();
@@ -61,8 +62,35 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     return g.getImageData(0, 0, 32, 32);
   };
 
+  /** Facciate a linee luminose e griglia a terra, disegnate al volo. */
+  const paintImg = (w: number, h: number, f: (g: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [w, h];
+    const g = c.getContext('2d')!;
+    f(g);
+    return g.getImageData(0, 0, w, h);
+  };
   map.on('style.load', () => {
-    for (const [n, f] of [['green', '#00693e'], ['blue', '#0a4b9e']]) if (!map.hasImage(`shield-${n}`)) map.addImage(`shield-${n}`, shield(f), { pixelRatio: 2, stretchX: [[10, 22]], stretchY: [[10, 22]], content: [6, 6, 26, 26] });
+    if (S.neon.peek()) {
+      for (const [n, a, b] of [['holo-low', '#1b0716', '#7a1238'], ['holo-high', '#220a20', '#ff2f5f']] as const) if (!map.hasImage(n)) map.addImage(n, paintImg(32, 32, (g) => {
+        g.fillStyle = a;
+        g.fillRect(0, 0, 32, 32);
+        g.fillStyle = b;
+        for (let y = 0; y < 32; y += 8) g.fillRect(0, y, 32, 2);
+        g.globalAlpha = 0.5;
+        g.fillRect(0, 0, 1, 32);
+      }));
+      if (!map.hasImage('chevron')) map.addImage('chevron', paintImg(32, 32, (g) => {
+        g.strokeStyle = '#0a0710';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(11, 7);
+        g.lineTo(21, 16);
+        g.lineTo(11, 25);
+        g.stroke();
+      }), { pixelRatio: 2 });
+    }
+    for (const [n, f] of S.neon.peek() ? [['green', '#00583a'], ['blue', '#0b3f8f']] : [['green', '#00693e'], ['blue', '#0a4b9e']]) if (!map.hasImage(`shield-${n}`)) map.addImage(`shield-${n}`, shield(f), { pixelRatio: 2, stretchX: [[10, 22]], stretchY: [[10, 22]], content: [6, 6, 26, 26] });
     for (const id of ['others', 'line', 'done']) map.addSource(id, { type: 'geojson', data: fc([]) });
     const night = S.night.peek();
     const under = 'river-name';
@@ -75,8 +103,11 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     }
     map.addLayer({ id: 'others-edge', type: 'line', source: 'others', layout: l, paint: { 'line-color': night ? '#05080a' : '#5d6663', 'line-width': wd(1.25) } }, under);
     map.addLayer({ id: 'others', type: 'line', source: 'others', layout: l, paint: { 'line-color': night ? '#7b8784' : '#a7b0ac', 'line-width': wd(0.85) } }, under);
+    const neon = S.neon.peek();
+    if (neon) map.addLayer({ id: 'line-glow', type: 'line', source: 'line', layout: l, paint: { 'line-color': '#fff200', 'line-width': wd(4.2), 'line-blur': wd(3.2), 'line-opacity': 0.42 } }, under);
     map.addLayer({ id: 'line-edge', type: 'line', source: 'line', layout: l, paint: { 'line-color': night ? '#1a1400' : '#4a3a00', 'line-width': wd(1.5) } }, under);
-    map.addLayer({ id: 'line', type: 'line', source: 'line', layout: l, paint: { 'line-color': ['match', ['get', 'k'], 'jam', '#f0442f', 'work', '#ff8a1f', '#ffc800'] as unknown as string, 'line-width': wd(1) } }, under);
+    map.addLayer({ id: 'line', type: 'line', source: 'line', layout: l, paint: { 'line-color': ['match', ['get', 'k'], 'jam', '#f0442f', 'work', '#ff8a1f', neon ? '#fff200' : '#ffc800'] as unknown as string, 'line-width': wd(1) } }, under);
+    if (neon) map.addLayer({ id: 'line-dir', type: 'symbol', source: 'line', minzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'chevron', 'icon-size': 0.9, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } }, under);
     map.addLayer({ id: 'done', type: 'line', source: 'done', layout: l, paint: { 'line-color': night ? '#59635f' : '#9aa39f', 'line-width': wd(1.1) } }, under);
     ready = true;
     draw();
@@ -165,7 +196,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     const walk = S.active.peek()?.foot;
     let zoom = nav ? (walk ? 18 : Math.max(14.6, 17.4 - Math.max(0, kmh - 25) * 0.024)) : 15.2;
     if (nav && v?.step && v.stepIn < 350 && !walk) zoom = Math.max(zoom, v.stepIn < 160 ? 17.3 : 16.6);
-    const pitch = nav && !s.northUp ? (v?.step && v.stepIn < 160 ? 40 : 56) : 0;
+    const pitch = nav && !s.northUp ? (v?.step && v.stepIn < 160 ? 45 : S.neon.peek() ? 62 : 56) : 0;
     const cam = nav && !s.northUp ? pose.h : 0;
     const slow = 1 - Math.exp(-dt * 1.6);
     pose.zoom += (zoom - pose.zoom) * (jump ? 1 : slow);
@@ -206,11 +237,11 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     (() => {
       let first = true;
       return effect(() => {
-        const n = S.night.value;
+        void (S.night.value, S.neon.value);
         void S.settings.value.keys.tomtom;
         if (first) return void (first = false);
         ready = false;
-        map.setStyle(mapStyle(n), { diff: false });
+        map.setStyle(styleNow(), { diff: false });
       });
     })(),
     // in pianificazione si inquadrano tutti i percorsi
@@ -225,11 +256,12 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   );
 
   map.on('dragstart', () => (S.follow.value = false));
-  let press = 0;
+  let press = 0, pressAt: { x: number; y: number } | null = null;
   const cancel = () => clearTimeout(press);
   const down = (e: gl.MapTouchEvent | gl.MapMouseEvent) => {
     cancel();
     if ('points' in e && e.points.length > 1) return;
+    pressAt = { x: e.point.x, y: e.point.y };
     const at = { lat: e.lngLat.lat, lng: e.lngLat.lng };
     press = setTimeout(() => {
       if (S.driving.peek()) return;
@@ -240,7 +272,9 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   };
   map.on('touchstart', down);
   map.on('mousedown', down);
-  for (const ev of ['touchend', 'touchmove', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart'] as const) map.on(ev, cancel);
+  map.on('touchmove', (e) => (!pressAt || Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y) > 12) && cancel());
+  map.on('mousemove', (e) => pressAt && Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y) > 6 && cancel());
+  for (const ev of ['touchend', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart'] as const) map.on(ev, cancel);
 
   return {
     recenter: () => {

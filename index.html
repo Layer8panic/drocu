@@ -18,6 +18,18 @@
   <body>
     <div id="app"></div>
     <noscript style="color:#fff">Drocu ha bisogno di JavaScript.</noscript>
+    <script>
+      // copia rovinata sul telefono: si butta via e si riparte, una volta sola
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK') || !navigator.onLine || sessionStorage.fix) return;
+        sessionStorage.fix = 1;
+        Promise.all([
+          caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }),
+          navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); })
+        ]).finally(function () { location.reload(); });
+      }, true);
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

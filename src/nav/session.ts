@@ -47,7 +47,7 @@ export function firstTouch() {
   unlock();
   if (compassOn) return;
   compassOn = true;
-  void compass((d) => (S.compassDeg.value = d));
+  void compass((d) => (S.compassDeg.value = d)).then((ok) => (compassOn = ok));
 }
 
 /* ------------------------------ avvisi ------------------------------ */

@@ -113,6 +113,7 @@ export interface Settings {
   voice: string;
   rate: number;
   theme: 'auto' | 'day' | 'night';
+  look: 'neon' | 'classic';
   northUp: boolean;
   keys: { tomtom: string; here: string };
 }

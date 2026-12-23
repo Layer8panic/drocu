@@ -3,7 +3,7 @@ const SHELL = 'drocu-__VERSION__', DATA = 'drocu-data', TILES = 'drocu-tiles', M
 const FILES = [/*FILES*/];
 
 addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['./', ...FILES.filter((f) => f !== 'index.html').map((f) => `./${f}`)])).then(() => skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['./', ...FILES.filter((f) => f !== 'index.html').map((f) => `./${f}`)].map((u) => new Request(u, { cache: 'reload' })))).then(() => skipWaiting()));
 });
 addEventListener('activate', (e) => {
   // via anche le cache della prima versione (workbox, map-tiles)

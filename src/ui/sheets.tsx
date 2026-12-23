@@ -98,7 +98,8 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <p class="mute">Su iPhone puoi scaricare voci più naturali: Impostazioni, Accessibilità, Contenuto letto, Voci, Italiano.</p>
 
       <h3>Mappa</h3>
-      <Seg label="Colori" value={s.theme} options={[['auto', 'Segue il sole'], ['day', 'Giorno'], ['night', 'Notte']]} set={(theme) => set({ theme })} />
+      <Seg label="Stile" value={s.look} options={[['neon', 'Neon'], ['classic', 'Classico']]} set={(look) => set({ look })} />
+      {s.look === 'classic' && <Seg label="Colori" value={s.theme} options={[['auto', 'Segue il sole'], ['day', 'Giorno'], ['night', 'Notte']]} set={(theme) => set({ theme })} />}
       <Switch label="Nord in alto" hint="Spento, la mappa gira con te" on={s.northUp} set={(northUp) => set({ northUp })} />
 
       <h3>Traffico dal vivo</h3>
