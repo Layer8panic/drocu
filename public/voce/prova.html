@@ -1,8 +1,0 @@
-<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>prova</title><pre id="o"></pre><script>
-const U={fly:'https://api.flyitalyadsb.com/v2/lat/41.8/lon/12.25/dist/10',live:'https://api.airplanes.live/v2/point/41.9/12.5/15',lol2:'https://api.adsb.lol/v2/lat/41.9/lon/12.5/dist/15',fi2:'https://opendata.adsb.fi/api/v2/lat/41.9/lon/12.5/dist/15',osky:'https://opensky-network.org/api/states/all?lamin=41.5&lomin=12&lamax=42.2&lomax=13',photon:'https://photon.komoot.io/api/?q=roma&limit=1',nomi:'https://nominatim.openstreetmap.org/search?q=roma&format=jsonv2&limit=1'};
-fetch(U.fly,{headers:{'X-Api-Key':'prova'}}).then(async r=>o.textContent+='fly con chiave OK '+r.status+' '+(await r.text()).slice(0,150)+'
-',e=>o.textContent+='fly con chiave BLOCCATO '+e+'
-');
-for(const k in U)fetch(U[k]).then(async r=>{const t=await r.text();o.textContent+=k+' OK '+r.status+' '+t.length+' '+t.slice(0,150).replace(/[^ -~]/g,'.')+'\n'},e=>{o.textContent+=k+' BLOCCATO '+e+'\n'});
-fetch(U.rv).then(r=>r.json()).then(j=>fetch(j.host+j.radar.past.at(-1).path+'/512/6/34/24/2/1_1.png')).then(async r=>o.textContent+='tile radar OK '+r.status+' '+(await r.blob()).size+'\n',e=>o.textContent+='tile radar '+e+'\n');
-</script>
