@@ -62,7 +62,10 @@ const COL = { benzina: 5, gasolio: 6, gpl: 7, metano: 8 } as const;
 async function fuelIn(keys: string[], fuel: Settings['fuel']): Promise<Poi[]> {
   const have = new Set((await fuelMeta()).cells);
   const rows = await Promise.all([...new Set(keys)].filter((k) => have.has(k)).map((k) => {
-    if (!cells.has(k)) cells.set(k, file<FuelRow[]>(`fuel/${k}.json`).catch(() => (cells.delete(k), [])));
+    if (!cells.has(k)) cells.set(k, file<FuelRow[]>(`fuel/${k}.json`).catch((e) => {
+      cells.delete(k);
+      throw e; // meglio dire "non ho i prezzi" che "qui non c'è niente"
+    }));
     return cells.get(k)!;
   }));
   return rows.flat().filter((r) => r[COL[fuel]]).map((r) => ({

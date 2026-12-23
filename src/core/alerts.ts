@@ -71,6 +71,7 @@ export function zonesOnRoute(zones: Zone[], r: Pick<Route, 'pts' | 'cum' | 'dist
   for (const z of zones) {
     const zb = boxOf(z.ring);
     if (zb.s > box.n || zb.n < box.s || zb.w > box.e || zb.e < box.w) continue;
+    if (inside(r.pts[0], z.ring)) continue; // sei già dentro: niente da segnalare
     let run = 0;
     for (let m = 0; m <= r.dist; m += 25) {
       const { at } = pointAt(r.pts, r.cum, m);

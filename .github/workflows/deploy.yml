@@ -28,7 +28,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # al push si riusano i dati della mattina: si pubblica in un minuto
+      - uses: actions/cache@v4
+        id: dati
+        with:
+          path: public/data
+          key: dati-${{ hashFiles('scripts/build-data.mjs') }}-${{ github.run_id }}
+          restore-keys: dati-${{ hashFiles('scripts/build-data.mjs') }}-
       - name: Dati (autovelox, ZTL, aree, colonnine, carburanti)
+        if: github.event_name != 'push' || !steps.dati.outputs.cache-matched-key
         run: npm run data
         timeout-minutes: 40
       - name: Build
@@ -56,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in $(seq 1 40); do
-            n=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=${{ github.sha }}&per_page=50" \
+            n=$(gh api "repos/${{ github.repository }}/actions/runs?per_page=30" \
               --jq '[.workflow_runs[] | select(.path | startswith("dynamic/pages")) | select(.status != "completed")] | length')
             [ "$n" = "0" ] && exit 0
             sleep 6

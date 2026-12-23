@@ -136,6 +136,8 @@ test('ZTL: attraversarla conta, sfiorarla no', () => {
   assert.equal(zonesOnRoute([{ name: 'ZTL', hours: '', ring }], r).length, 1);
   const away = [45, 135, 225, 315].map((b) => move(move(c.at, 600, c.heading + 90), 250, b));
   assert.equal(zonesOnRoute([{ name: 'ZTL', hours: '', ring: away }], r).length, 0);
+  const start = [45, 135, 225, 315].map((b) => move(r.pts[0], 250, b));
+  assert.equal(zonesOnRoute([{ name: 'ZTL', hours: '', ring: start }], r).length, 0);
 });
 
 test('guida completa ai limiti: ogni cosa detta una volta, al momento giusto', () => {
