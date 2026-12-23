@@ -25,6 +25,7 @@ const KIND: Record<number, [StepKind, Dir, 0 | 1 | 2]> = {
   13: ['turn', 'uturn', 1], 14: ['turn', 'left', 2], 15: ['turn', 'left', 1], 16: ['turn', 'left', 0], 17: ['ramp', 'straight', 1], 18: ['ramp', 'right', 1],
   19: ['ramp', 'left', 1], 20: ['exit', 'right', 1], 21: ['exit', 'left', 1], 22: ['keep', 'straight', 1], 23: ['keep', 'right', 1], 24: ['keep', 'left', 1],
   25: ['merge', 'straight', 1], 26: ['round', 'right', 1], 28: ['ferry', 'straight', 1], 29: ['cont', 'straight', 1], 37: ['merge', 'right', 1], 38: ['merge', 'left', 1],
+  39: ['lift', 'straight', 1], 40: ['stairs', 'straight', 1], 41: ['escalator', 'straight', 1],
 };
 const LANE: [number, string][] = [[2, 'through'], [4, 'sharp left'], [8, 'left'], [16, 'slight left'], [32, 'slight right'], [64, 'right'], [128, 'sharp right'], [256, 'uturn']];
 const REF = /^(A|SS|SP|SR|RA|T|NSA|SGC|E)\s?\d+/i;

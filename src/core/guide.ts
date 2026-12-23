@@ -4,7 +4,7 @@ import { Tutor, sections, TEMPORARY } from './alerts.ts';
 import type { Curve } from './curves.ts';
 import { curveName, curveNote, curveShape, findCurves, mustSlow, noticeAt } from './curves.ts';
 import type { Snap } from './geo.ts';
-import { angle, snap } from './geo.ts';
+import { angle, dist, snap } from './geo.ts';
 import { effective, spanAt } from './limits.ts';
 import { brief, CAT, instruction, sayDist } from './format.ts';
 import { sun } from './sun.ts';
@@ -80,6 +80,10 @@ export class Guide {
   private lastBeep = 0;
   private start = 0;
   asked = new Set<string>();
+  /** si torna all'auto parcheggiata */
+  toCar = false;
+  /** il punto vero a cui si va: a piedi il percorso può finire sulla strada più vicina, con l'auto in fondo al piazzale */
+  goal: LL | null = null;
 
   constructor(route: Route, settings: Settings, hooks: Hooks) {
     this.route = route;
@@ -119,9 +123,11 @@ export class Guide {
     // fuori percorso: tre posizioni di fila, tolleranza legata alla precisione del GPS
     const wide = Math.max(35, Math.min(70, fix.acc * 1.3));
     const wrongWay = !!sn && fix.speed > 4 && fix.heading !== null && angle(fix.heading, sn.heading) > 100;
-    const off = !!sn && !fix.guess && fix.acc < 60 && (sn.off > (r.foot ? 45 : wide) || (wrongWay && sn.off > 8));
-    this.offCount = off ? this.offCount + 1 : 0;
-    if (this.offCount >= 3) {
+    const off = !!sn && !fix.guess && fix.acc < 60 && (sn.off > (r.foot ? Math.max(40, fix.acc * 1.6) : wide) || (wrongWay && sn.off > 8));
+    const gap = r.foot && this.goal ? dist(fix, this.goal) : Infinity;
+    this.offCount = off && gap > 120 ? this.offCount + 1 : 0;
+    // a piedi tra i palazzi il GPS balla: si aspetta un po' di più
+    if (this.offCount >= (r.foot ? 7 : 3)) {
       this.offCount = 0;
       this.h.reroute(fix, fix.heading);
     }
@@ -154,15 +160,15 @@ export class Guide {
     const left = Math.max(0, r.dist - along);
     const done = timeAt(r, along);
     const leftS = Math.max(0, (r.time - done) * (1 + (r.delay ?? 0) / Math.max(60, r.time)));
-    const arrived = left < (r.foot ? 15 : 35) && (sn?.off ?? 99) < 60;
-    if (arrived) this.once('arrived', 'Sei arrivato', 10);
+    const arrived = r.foot && this.goal ? gap < Math.max(12, Math.min(25, fix.acc)) : left < (r.foot ? Math.max(12, Math.min(25, fix.acc)) : 35) && (sn?.off ?? 99) < 60;
+    if (arrived) this.once('arrived', this.toCar ? 'La tua auto è qui vicino' : 'Sei arrivato', 10);
 
     const ask = live.find((a) => TEMPORARY.has(a.cat) && !this.asked.has(a.id) && along - a.along > 50 && along - a.along < 600) ?? null;
     const tip = r.foot || off ? null : this.tips(along, fix, limit, wx, s);
 
     return {
       fix, snap: sn, along, kmh, limit, guess: !!span?.guess, over, road: span?.name ?? '', cls: span?.cls ?? 'urban', step, stepIn, after,
-      ahead: live.filter((a) => a.along > along - 15), tutor, tip, left, leftS, eta: Date.now() + leftS * 1000, arrived, off, ask,
+      ahead: live.filter((a) => a.along > along - 15), tutor, tip, left, leftS, eta: Date.now() + leftS * 1000, arrived, off: off && gap > 120, ask,
     };
   }
 

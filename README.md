@@ -14,6 +14,8 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 - Funziona anche senza destinazione: basta muoversi.
 - Mappa in 3D: due dita per ruotarla e inclinarla. Lo zoom segue la velocità e si stringe alle svolte.
 - Copilota nelle curve (dal menu): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
+- A piedi: percorsi col tuo passo, scale evitabili, strade illuminate di sera, sentieri e scale sulla mappa, freccia con la bussola verso la meta.
+- Auto parcheggiata: capisce da sola dove l'hai lasciata, tiene foto, piano e scadenza della sosta, e ti riporta lì anche in fondo a un piazzale.
 - Mappe dal vivo: radar della pioggia e previsione, asfalto, temperatura, vento, nubi dal satellite, allerte, traffico, aerei. Un cursore scorre il tempo e, con un percorso scelto, segna dove sarai a quell'ora.
 - Stima come sarà l'asfalto nel punto e nell'ora in cui ci passi (acqua rimasta, gelo, neve, vento di traverso) e dice se conviene partire più tardi.
 - Aerei ed elicotteri vicini: modello, quota, compagnia, tratta, proprietario.

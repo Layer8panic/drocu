@@ -10,6 +10,7 @@ import type { IconName } from './icons.tsx';
 import { Arrow, CatIcon, Icon, LaneArrow } from './icons.tsx';
 import { Btn, CatBadge, HereChip, Limit } from './bits.tsx';
 import { Overhead } from './maps.tsx';
+import { CarFound, CarHint, Pointer } from './park.tsx';
 
 /** Verde in autostrada, blu fuori città, bianco in centro: come i cartelli che hai davanti. */
 export const signTone = (cls: RoadClass, ref = '') => (/^A\d/i.test(ref) || (cls === 'motorway' && !ref) ? 'green' : cls === 'urban' && !/^(SS|SP|SR|RA|SGC)/i.test(ref) ? 'white' : cls === 'motorway' ? 'green' : 'blue');
@@ -126,7 +127,7 @@ function Ribbon({ v }: { v: View }) {
 
 export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () => void }) {
   const v = S.view.value;
-  const s = S.settings.value, foot = S.active.value?.foot;
+  const s = S.settings.value, foot = S.active.value?.foot, to = S.trip.value?.to.at, car = S.toCar.value;
   if (!v) return <div class="hud-wait"><p>Aspetto la tua posizione…</p><button class="wide" onClick={() => N.stop()}>Annulla</button></div>;
   const near = Math.max(700, (v.kmh / 3.6) * 26);
   const next = v.ahead.filter((a) => a.along > v.along && a.cat !== 'tutor_end');
@@ -142,7 +143,7 @@ export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () =
       {!foot && !v.off && <Ribbon v={v} />}
       <div class="bottom" data-inset="bottom">
         <div class="deck">
-          <div class="left"><Overhead /><HereChip />{!foot && <Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} />}</div>
+          <div class="left"><Overhead />{foot ? <>{car && v.left < 120 && <CarHint />}{to && <Pointer to={to} label={car ? 'dall’auto' : undefined} />}</> : <><HereChip /><Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} /></>}</div>
           <div class="stack">
             {!S.follow.value && <Btn n="locate" label="Torna alla tua posizione" onClick={() => map()?.recenter()} />}
             <Btn n={s.muted ? 'mute' : 'sound'} label={s.muted ? 'Riattiva la voce' : 'Silenzia'} tone={s.muted ? 'red' : undefined} onClick={() => S.set({ muted: !s.muted })} />
@@ -163,8 +164,11 @@ export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () =
 
 function Arrived() {
   const t = S.trip.value;
+  const [hid, setHid] = useState(false);
+  if (hid) return null;
+  if (S.toCar.value) return <CarFound hide={() => setHid(true)} />;
   return (
-    <div class="veil mid"><div class="card done"><Icon n="flag" size={40} /><h2>Sei arrivato</h2><p>{t?.to.title}</p>{S.parked.value && S.mode.value === 'drive' && <p class="mute">Ho segnato dove hai lasciato l’auto.</p>}<button class="cta" onClick={() => N.stop()}>Fine</button></div></div>
+    <div class="veil mid"><div class="card done"><Icon n="flag" size={40} /><h2>Sei arrivato</h2><p>{t?.to.title}</p>{S.parked.value && !t?.foot && S.mode.value === 'drive' && <p class="mute">Ho segnato dove hai lasciato l’auto.</p>}<button class="cta" onClick={() => N.stop()}>Fine</button></div></div>
   );
 }
 
@@ -229,7 +233,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
 export function Steps({ from = 0 }: { from?: number }) {
   const r = S.active.value;
   if (!r) return null;
-  return <ol class="steps">{r.steps.filter((s) => s.along >= from).map((s: Step) => <li key={s.along + s.kind}><Arrow s={s} size={34} /><span class="grow">{instruction(s)}</span><span class="num">{it((s.along - from) / 1000, 1)} km</span></li>)}</ol>;
+  return <ol class="steps">{r.steps.filter((s) => s.along >= from).map((s: Step) => <li key={s.along + s.kind}><Arrow s={s} size={34} /><span class="grow">{instruction(s)}</span><span class="num">{fmtDist(s.along - from)}</span></li>)}</ol>;
 }
 
 let map: () => import('./map-shared.ts').MapHandle | null = () => null;

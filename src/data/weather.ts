@@ -89,8 +89,12 @@ export function betterLater(r: Route, s: Series, max = 10): number | null {
   return best && low < now * 0.5 ? best : null;
 }
 
-export function weatherLine(w: Weather[]): string {
+export function weatherLine(w: Weather[], foot = false): string {
   if (!w.length) return '';
+  if (foot) {
+    const wet = w.find((x) => x.rain > 0.1 || x.kind), t = Math.round(w[0].temp);
+    return wet ? `${wet.kind ? WX[wet.kind] : 'Qualche goccia'} verso le ${clock(wet.at)}${wet.rain > 0.1 ? ', prendi l’ombrello' : ''}` : `Non dovrebbe piovere, ${t}°`;
+  }
   const where = (x: Weather) => (x.along < 5000 ? 'alla partenza' : `al km ${Math.round(x.along / 1000)}, verso le ${clock(x.at)}`);
   const bad = w.find((x) => x.kind);
   if (bad?.kind) return `${WX[bad.kind]} ${where(bad)}`;

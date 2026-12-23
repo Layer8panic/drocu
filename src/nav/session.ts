@@ -9,6 +9,7 @@ import { Guide } from '../core/guide.ts';
 import { best } from '../core/metrics.ts';
 import { CAT, LEVEL, sayDist } from '../core/format.ts';
 import { advise, sayPrice } from '../core/refuel.ts';
+import { Parker, walkS } from '../core/parking.ts';
 import { reloadData, warningOn, loadCameras, poisNear, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
 import { loadClimb, loadSpans, plan, replan } from '../data/routing.ts';
 import type { Place } from '../data/routing.ts';
@@ -18,7 +19,7 @@ import { betterLater, forecast, series } from '../data/weather.ts';
 import type { Series } from '../data/weather.ts';
 import { waysAround, wayHere } from '../data/roads.ts';
 import { dismiss, report, reports, visible } from '../data/reports.ts';
-import { recents } from '../data/search.ts';
+import { recents, reverse } from '../data/search.ts';
 import { demoRoute } from '../data/demo.ts';
 import { local, NetError } from '../data/net.ts';
 import { awake, compass, Locator } from './device.ts';
@@ -91,7 +92,8 @@ function patch(id: string, p: Partial<Route>) {
 async function enrich(r: Route, signal: AbortSignal) {
   const s = S.settings.peek();
   patch(r.id, { alerts: await alertsFor(r) });
-  if (r.foot || r.engine === 'demo') return;
+  if (r.engine === 'demo') return;
+  if (r.foot) return void (await loadClimb(r, signal).then((climb) => patch(r.id, { climb }), () => {}));
   await loadSpans(r, s, signal).then((spans) => patch(r.id, { spans, spansReal: spans.some((x) => !x.guess) }), () => {});
   if (r.climb === undefined) await loadClimb(r, signal).then((climb) => patch(r.id, { climb }), () => {});
 }
@@ -172,7 +174,8 @@ export async function go(to: Place, o: { stops?: Place[]; from?: Place | null; f
     S.more.value = true;
   });
   live = [];
-  if (!o.foot) recents.add(to);
+  if (!S.toCar.peek()) recents.add(to);
+  S.onward.value = null;
   const from = o.from?.at ?? (await here());
   if (signal.aborted) return;
   if (!from) {
@@ -243,7 +246,7 @@ async function loadWeather(r: Route, from: number, signal?: AbortSignal) {
     const s = await series(r, from, signal);
     if (S.activeId.peek() !== r.id) return;
     wx = { id: r.id, s };
-    if (!S.driving.peek()) S.later.value = betterLater(r, s);
+    if (!S.driving.peek() && !r.foot) S.later.value = betterLater(r, s);
     putWeather();
   } catch {
     /* niente meteo: il viaggio va avanti lo stesso */
@@ -258,7 +261,8 @@ S.activeId.subscribe((id) => {
   S.warning.value = null;
   S.later.value = null;
   const r = S.active.peek();
-  if (!r || r.foot) return;
+  if (!r) return;
+  if (r.foot) return void loadWeather(r, 0, job.signal);
   if (r.engine !== 'demo') warningOn(r).then((w) => S.activeId.peek() === id && (S.warning.value = w), () => {});
   void loadWeather(r, 0, job.signal);
   void refreshLive();
@@ -341,6 +345,8 @@ function begin(r: Route) {
   if (isWho(who)) prepare(who, r.steps.slice(0, 60).map((x) => instruction(x, true)));
   guide = new Guide(r, S.settings.peek(), hooks);
   guide.weather = S.weather.peek();
+  guide.toCar = S.toCar.peek();
+  guide.goal = r.foot ? S.trip.peek()?.to.at ?? null : null;
   if (r.engine !== 'demo' && r.dist > 60_000) void poisOnRoute('area', r, S.settings.peek()).then((a) => guide && (guide.stops = a.map((x) => ({ along: x.along, name: x.title }))), () => {});
 }
 
@@ -372,7 +378,7 @@ export function start() {
   if (f) S.view.value = guide!.update(f);
   timers.push(setInterval(coast, 1000), setInterval(() => void retrySpans(), 60_000), setInterval(() => (void refreshLive(), void refreshData()), 5 * 60_000), setInterval(() => {
     const a = S.active.peek(), v = S.view.peek();
-    if (a && !a.foot) void loadWeather(a, v?.along ?? 0);
+    if (a) void loadWeather(a, v?.along ?? 0);
   }, 15 * 60_000));
 }
 
@@ -382,8 +388,15 @@ export function stop(log = true) {
   hush();
   loud(false);
   awake(false);
+  // ti fermi prima della meta: l'auto è qui, il resto lo fai a piedi
+  const t = S.trip.peek(), here = S.fix.peek(), foot = S.active.peek()?.foot;
+  if (log && S.mode.peek() === 'drive' && !foot && (here?.speed ?? 0) < 3 && !S.view.peek()?.arrived) {
+    park(true);
+    const d = t && here ? dist(here, t.to.at) : 0;
+    if (t && S.parked.peek() && d > 60 && d < 4000) queueMicrotask(() => (S.onward.value = t.to));
+  }
   const min = (Date.now() - stats.t0) / 60_000;
-  if (log && S.mode.peek() === 'drive' && stats.m > 500) {
+  if (log && S.mode.peek() === 'drive' && stats.m > (foot ? 200 : 500)) {
     const l = { t: stats.t0, to: S.trip.peek()?.to.title ?? '', km: stats.m / 1000, min, avg: stats.m / 1000 / (min / 60), max: stats.max };
     S.addLog(l);
     S.lastTrip.value = l;
@@ -396,6 +409,7 @@ export function stop(log = true) {
 
 function onFix(f: Fix) {
   const mode = S.mode.peek();
+  if (mode !== 'sim') watchCar(f);
   if (mode !== 'sim') S.fix.value = f;
   if (mode === 'drive' && guide) return step(f);
   if (mode === 'home') freeDrive(f);
@@ -411,8 +425,7 @@ function step(f: Fix) {
   S.view.value = v;
   if (!v.off) tellFill(v.along, f.speed);
   everyKm(v.along);
-  if (v.arrived && !was && S.mode.peek() === 'drive' && !guide.route.foot) S.setParked({ at: { lat: f.lat, lng: f.lng }, t: Date.now(), label: S.trip.peek()?.to.title ?? '' });
-  if (v.arrived && guide.route.foot) S.setParked(null);
+  if (v.arrived && !was && S.mode.peek() === 'drive' && !guide.route.foot) park(true, S.trip.peek()?.to.title);
 }
 
 /** Senza segnale (galleria) si avanza sul percorso alla velocità di prima, e lo si dichiara. */
@@ -471,6 +484,82 @@ export async function detour(p: Place) {
   lastReroute = 0;
   await reroute(f, f.heading);
 }
+
+/* ----------------------------- l'auto parcheggiata ----------------------------- */
+
+const parker = new Parker();
+let heard = 0, nearCar = 0, kept = 0;
+/** auto segnata da poco: finché cerchi posto il segno ti segue */
+let chasing = 0;
+/** Il telefono in tasca ferma l'app: se al rientro cammini, l'auto è dov'eri rimasto. */
+const lost = local.get<{ at: LL; t: number; acc: number } | null>('drocu2.spot', null);
+if (lost && Date.now() - lost.t < 12 * 36e5 && lost.t > (S.parked.peek()?.t ?? 0)) keepCar({ ...lost, label: '', sure: false });
+local.set('drocu2.spot', null);
+
+function watchCar(f: Fix) {
+  const onFoot = S.driving.peek() && S.active.peek()?.foot;
+  if (heard && f.t - heard > 180_000 && f.speed < 2.5 && S.mode.peek() === 'home') {
+    S.free.value = null;
+    awake(false);
+    park(false);
+  }
+  heard = f.t;
+  const p = S.parked.peek();
+  if (parker.update(f)) {
+    if (p && chasing === p.t && f.t - p.t < 10 * 60_000) return S.editParked({ at: parker.spot!.at, acc: parker.spot!.acc });
+    if (parker.km > 400 && !onFoot && f.t - kept > 3000) {
+      kept = f.t;
+      local.set('drocu2.spot', parker.spot);
+    }
+  }
+  // l'auto si muove di nuovo: ci sei passato accanto e ora vai forte
+  if (!p) return;
+  const d = dist(f, p.at);
+  if (d < 40) nearCar = f.t;
+  else if (f.speed > 6 && d > 150 && d < 1500 && f.t - nearCar < 180_000 && f.t - p.t > 120_000) {
+    S.setParked(null);
+    nearCar = 0;
+  }
+}
+/** Segna l'auto. `sure` falso: lo ha dedotto Drocu e te lo chiede. */
+function park(sure: boolean, label = '') {
+  const s = parker.take();
+  local.set('drocu2.spot', null);
+  if (!s) return;
+  keepCar({ ...s, label, sure });
+  chasing = s.t;
+}
+function keepCar(p: S.Parked) {
+  S.setParked(p);
+  // l'indirizzo dice più delle coordinate, se arriva
+  void reverse(p.at).then((x) => S.parked.peek()?.t === p.t && x.title !== 'Punto sulla mappa' && S.editParked({ label: x.title }));
+}
+export async function parkHere(at?: LL) {
+  const p = at ?? (await here());
+  if (!p) return S.notify('Non trovo la tua posizione. Tieni premuto sulla mappa dove hai lasciato l’auto.');
+  parker.take(0);
+  chasing = 0;
+  local.set('drocu2.spot', null);
+  keepCar({ at: { lat: p.lat, lng: p.lng }, t: Date.now(), label: '', acc: at ? undefined : S.fix.peek()?.acc, sure: true });
+  S.notify('Auto segnata');
+}
+export const toTheCar = () => {
+  const p = S.parked.peek();
+  if (p) void go({ title: 'La tua auto', sub: p.label, at: p.at }, { foot: true });
+};
+let warned = 0;
+/** Quando incamminarsi per non far scadere la sosta. */
+export const leaveBy = () => {
+  const p = S.parked.peek(), f = S.fix.peek();
+  return p?.until ? p.until - (f ? walkS(dist(f, p.at), S.settings.peek().pace) * 1000 : 0) - 5 * 60_000 : null;
+};
+setInterval(() => {
+  const p = S.parked.peek(), t = leaveBy();
+  if (!p?.until || !t || warned === p.until || Date.now() < t || Date.now() > p.until + 36e5) return;
+  warned = p.until;
+  say('Torna all’auto, la sosta sta per scadere', 8);
+  S.notify('La sosta sta per scadere: è ora di tornare all’auto');
+}, 15_000);
 
 /* ----------------------------- simulatore ----------------------------- */
 
@@ -551,6 +640,7 @@ function freeDrive(f: Fix) {
   if (on && stillFrom && f.t - stillFrom > 240_000) {
     S.free.value = null;
     awake(false);
+    park(false);
     return;
   }
   if (!on) {

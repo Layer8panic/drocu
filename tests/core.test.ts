@@ -2,6 +2,7 @@ import test from 'node:test';
 import { crosswind, surface } from '../src/core/road.ts';
 import type { Hour } from '../src/core/road.ts';
 import { betterLater, forecast } from '../src/data/weather.ts';
+import { aim, Parker, reminder, walkS } from '../src/core/parking.ts';
 import { service, toCraft } from '../src/data/sky.ts';
 import assert from 'node:assert/strict';
 import type { Alert, Fix, Route, Settings } from '../src/core/types.ts';
@@ -24,7 +25,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, loud: true, theme: 'auto', look: 'classic', northUp: false, view3d: true, planes: true, relief: false, keys: { tomtom: '', here: '', fly: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, loud: true, theme: 'auto', look: 'classic', northUp: false, view3d: true, planes: true, pace: 5, noStairs: false, relief: false, keys: { tomtom: '', here: '', fly: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
@@ -321,4 +322,50 @@ test('aerei: elicottero di soccorso riconosciuto, quote in metri, vecchi scartat
   assert.ok(c.far > 700 && c.far < 900);
   assert.equal(toCraft({ hex: 'b', lat: 43, lon: 11, seen_pos: 120 }, c.at), null);
   assert.equal(toCraft({ hex: 'c', lat: 43, lon: 11, alt_baro: 'ground' }, c.at)!.alt, null);
+});
+
+test('parcheggio: resta dove si ferma l’auto, non dove arrivi camminando', () => {
+  const k = new Parker();
+  const f = (m: number, speed: number, t: number, o: Partial<Fix> = {}): Fix => ({ ...move(FI, m, 90), speed, heading: 90, acc: 10, t: t * 1000, ...o });
+  for (let i = 0; i <= 60; i++) k.update(f(i * 12, 12, i));
+  k.update(f(740, 0.3, 65, { acc: 6 }));
+  for (let i = 0; i < 200; i++) k.update(f(740 + i * 1.4, 1.4, 70 + i));
+  const s = k.take()!;
+  assert.ok(Math.abs(dist(FI, s.at) - 740) < 2, `${dist(FI, s.at)}`);
+  assert.equal(k.take(), null, 'non si riparcheggia senza ripartire');
+  const w = new Parker();
+  for (let i = 0; i < 900; i++) w.update(f(i * 1.4, 1.4, i));
+  assert.equal(w.take(), null, 'una passeggiata non è un parcheggio');
+});
+
+test('verso l’auto: direzione rispetto a dove guardi, tempi, promemoria', () => {
+  const east = move(FI, 100, 90);
+  assert.equal(aim(FI, east, 90).words, 'davanti a te');
+  assert.equal(aim(FI, east, 0).words, 'a destra');
+  assert.equal(aim(FI, east, 180).words, 'a sinistra');
+  assert.equal(aim(FI, east, 270).words, 'dietro di te');
+  assert.equal(aim(FI, east, null).deg, null);
+  assert.ok(Math.abs(walkS(1000, 5) - 957) < 2);
+  const ics = reminder(Date.UTC(2026, 11, 24, 17, 30), 20, 'Via Roma, 3');
+  assert.match(ics, /DTSTART:20261224T173000Z/);
+  assert.match(ics, /TRIGGER:-PT20M/);
+  assert.match(ics, /LOCATION:Via Roma\\, 3/);
+});
+
+test('a piedi: scale dette, freccia d’arrivo per l’auto', () => {
+  assert.equal(instruction({ along: 0, t: 0, road: '', kind: 'stairs', dir: 'straight', force: 1 }, true), 'Prendi le scale');
+  for (const t of ['La tua auto è qui vicino', 'Torna all’auto, la sosta sta per scadere', 'Prendi le scale, poi prendi l’ascensore']) assert.ok(split(t).every((x) => fixed().has(x.key)), t);
+});
+
+test('a piedi in un piazzale: niente ricalcolo a pochi passi dall’auto, arrivo sul punto vero', () => {
+  const r = { ...demoRoute(), foot: true }, car = move(r.pts[r.pts.length - 1], 90, 90);
+  let again = 0;
+  const g = new Guide(r, S, { say() {}, beep() {}, reroute: () => again++ });
+  g.goal = car;
+  const end = r.pts[r.pts.length - 1];
+  let v = g.update({ ...end, speed: 1.4, heading: 90, acc: 8, t: 1 });
+  assert.equal(v.arrived, false, 'la strada è finita, l’auto no');
+  for (let m = 5; m <= 88; m += 2) v = g.update({ ...move(end, m, 90), speed: 1.4, heading: 90, acc: 8, t: m * 1000 });
+  assert.equal(v.arrived, true);
+  assert.equal(again, 0);
 });

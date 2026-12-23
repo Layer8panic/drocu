@@ -21,7 +21,7 @@ export function fixed(): Set<string> {
   const add = (...x: string[]) => x.forEach((t) => out.add(clean(t)));
   for (const m of [...range(10, 200, 10), ...range(200, 950, 50), ...range(950, 3000, 100), ...range(3000, 60_000, 1000)]) add(`tra ${sayDist(m)}`);
   for (const k of range(1, 60, 1)) add(`tra ${k} chilometri`);
-  const kinds: Step['kind'][] = ['depart', 'arrive', 'via', 'exit', 'ramp', 'keep', 'merge', 'ferry', 'cont', 'turn', 'round'];
+  const kinds: Step['kind'][] = ['depart', 'arrive', 'via', 'exit', 'ramp', 'keep', 'merge', 'ferry', 'cont', 'turn', 'round', 'stairs', 'escalator', 'lift'];
   for (const kind of kinds) for (const dir of ['left', 'right', 'straight', 'uturn'] as Dir[]) for (const force of [0, 1, 2] as const) for (const exit of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
     if (exit && kind !== 'round') continue;
     const s = { along: 0, t: 0, road: '', kind, dir, force, exit: exit || undefined } as Step;
@@ -37,6 +37,7 @@ export function fixed(): Set<string> {
   }
   for (const w of Object.values(WX)) add(w, `${w} in zona`);
   for (const s of Object.values(SURFACE)) add(s.say, `${s.say} in zona`);
+  add('la tua auto è qui vicino', 'torna all’auto', 'la sosta sta per scadere');
   add('vento forte da destra', 'vento forte da sinistra');
   for (const l of LEVEL.slice(1)) for (const r of ['temporali', 'frane e allagamenti', 'piena dei fiumi']) add(`allerta ${l} della protezione civile per ${r}`);
   for (const c of range(50, 260, 1)) add(sayPrice(c / 100));

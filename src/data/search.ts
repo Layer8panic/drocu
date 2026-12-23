@@ -61,7 +61,14 @@ export async function reverse(at: LL): Promise<Place> {
     const r = await json<{ features: Feature[] }>(`https://photon.komoot.io/reverse?lat=${at.lat}&lon=${at.lng}`, { ms: 5000 });
     return r.features[0] ? { ...toPlace(r.features[0]), at } : fall;
   } catch {
-    return fall;
+    // Photon non risponde: la stessa domanda a Nominatim
+    try {
+      const r = await json<{ display_name?: string; address?: Record<string, string> }>(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=it&lat=${at.lat}&lon=${at.lng}`, { ms: 6000, gap: 1100 });
+      const a = r.address ?? {}, road = a.road ?? a.pedestrian ?? a.footway ?? a.square;
+      return road ? { title: [road, a.house_number].filter(Boolean).join(' '), sub: a.city ?? a.town ?? a.village ?? a.municipality ?? '', at } : fall;
+    } catch {
+      return fall;
+    }
   }
 }
 

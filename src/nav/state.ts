@@ -5,7 +5,7 @@ import type { Fix, Route, RouteAlert, Settings } from '../core/types.ts';
 import type { View, Weather } from '../core/guide.ts';
 import type { TutorView } from '../core/alerts.ts';
 import { sun } from '../core/sun.ts';
-import { local } from '../data/net.ts';
+import { local, store } from '../data/net.ts';
 import type { Place } from '../data/routing.ts';
 import type { Poi } from '../data/bundle.ts';
 import type { Gps } from './device.ts';
@@ -14,7 +14,7 @@ import type { Craft } from '../data/sky.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: 'sara', rate: 1.05, loud: true, theme: 'auto', look: 'neon', northUp: false, view3d: true, planes: true, relief: false, keys: { tomtom: '', here: '', fly: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: 'sara', rate: 1.05, loud: true, theme: 'auto', look: 'neon', northUp: false, view3d: true, planes: true, pace: 5, noStairs: false, relief: false, keys: { tomtom: '', here: '', fly: '' },
 };
 
 function initial(): Settings {
@@ -105,15 +105,21 @@ export function notify(text: string) {
 export interface Sim { play: boolean; x: 1 | 2 | 5 | 10; over: number }
 export const sim = signal<Sim>({ play: true, x: 2, over: 0 });
 
-export interface Parked { at: { lat: number; lng: number }; t: number; label: string }
+export interface Parked { at: { lat: number; lng: number }; t: number; label: string; acc?: number; /** false = l'ha capito Drocu, da confermare */ sure?: boolean; note?: string; photo?: boolean; /** scadenza della sosta */ until?: number }
 const oldPark = local.get<{ coordinates: Parked['at']; time: number; label: string } | null>('drocu.parked.v1', null);
 const park0 = local.get<Parked | null>('drocu2.parked', null) ?? (oldPark?.coordinates ? { at: oldPark.coordinates, t: oldPark.time, label: oldPark.label } : null);
-export const parked = signal<Parked | null>(park0 && Date.now() - park0.t < 3 * 864e5 ? park0 : null);
+export const parked = signal<Parked | null>(park0 && Date.now() - park0.t < 15 * 864e5 ? park0 : null);
 export function setParked(p: Parked | null) {
+  if (parked.peek()?.photo && !p?.photo) void store('auto', null);
   parked.value = p;
   local.set('drocu2.parked', p);
   if (!p) local.set('drocu.parked.v1', null);
 }
+export const editParked = (p: Partial<Parked>) => parked.value && setParked({ ...parked.value, ...p });
+/** hai lasciato l'auto prima della meta: il resto si fa a piedi */
+export const onward = signal<Place | null>(null);
+/** il percorso di adesso porta all'auto */
+export const toCar = computed(() => !!trip.value?.foot && !!parked.value && trip.value.to.at.lat === parked.value.at.lat && trip.value.to.at.lng === parked.value.at.lng);
 
 export interface Log { t: number; to: string; km: number; min: number; avg: number; max: number }
 export const logbook = signal<Log[]>(local.get<Log[]>('drocu2.log', []));

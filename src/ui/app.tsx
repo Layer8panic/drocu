@@ -12,12 +12,13 @@ import { Drive, FreeDrive, Hud, useMap } from './drive.tsx';
 import { AlongPois, Home, PinCard, Plan, Search } from './plan.tsx';
 import { Report, TripMenu } from './sheets.tsx';
 import { Menu } from './menu.tsx';
+import { ParkSheet } from './park.tsx';
 import { Maps, Overhead, PlaneCard } from './maps.tsx';
 import { inset } from './map-shared.ts';
 import type { MapHandle } from './map-shared.ts';
 
 type Finder = 'to' | 'from' | 'stop' | 'home' | 'work';
-type Panel = 'settings' | 'keys' | 'report' | 'menu' | 'pois' | 'hud' | null;
+type Panel = 'settings' | 'keys' | 'report' | 'menu' | 'pois' | 'hud' | 'car' | null;
 const TITLE: Record<Finder, string> = { to: 'Dove andiamo?', from: 'Da dove parti?', stop: 'Aggiungi una tappa', home: 'Indirizzo di casa', work: 'Indirizzo del lavoro' };
 
 let handle: MapHandle | null = null;
@@ -108,13 +109,13 @@ export function App() {
   const pick = (p: Place | null) => {
     const w = find, t = S.trip.peek();
     setFind(null);
-    if (w === 'from') return t && void N.go(t.to, { from: p, stops: t.stops });
+    if (w === 'from') return t && void N.go(t.to, { from: p, stops: t.stops, foot: t.foot });
     if (!p) return;
     if (w === 'home' || w === 'work') {
       favs.set({ ...favs.get(), [w]: p });
       S.notify(w === 'home' ? 'Casa salvata' : 'Lavoro salvato');
-    } else if (w === 'stop' && t) void N.go(t.to, { from: t.from, stops: [...t.stops, p] });
-    else if (t && mode === 'plan') void N.go(p, { from: t.from, stops: t.stops });
+    } else if (w === 'stop' && t) void N.go(t.to, { from: t.from, stops: [...t.stops, p], foot: t.foot });
+    else if (t && mode === 'plan') void N.go(p, { from: t.from, stops: t.stops, foot: t.foot });
     else void N.go(p);
   };
 
@@ -125,13 +126,14 @@ export function App() {
       {!live && mode === 'home' && <Overhead />}
       {!live && mode === 'home' && !free && <>
         <HereChip /><div class="corner"><Btn n="menu" label="Menu" onClick={() => setPanel('settings')} />{S.engine.value === '3D' && <Btn n="layers" label="Mappe dal vivo" onClick={() => (S.maps.value = 'rain')} />}{S.engine.value === '3D' && <button type="button" class="round flat" onClick={() => S.set({ view3d: !S.settings.value.view3d })} aria-label={S.settings.value.view3d ? 'Passa alla mappa piatta' : 'Passa alla mappa in 3D'}>{S.settings.value.view3d ? '2D' : '3D'}</button>}{(!S.follow.value || S.gps.value !== 'ok') && <Btn n="locate" label="Dove sono" onClick={() => (N.locate(), handle?.recenter())} />}</div>
-        {S.plane.value ? <PlaneCard /> : S.pin.value ? <PinCard /> : <Home open={() => setFind('to')} setFav={setFav} />}
+        {S.plane.value ? <PlaneCard /> : S.pin.value ? <PinCard /> : <Home open={() => setFind('to')} openCar={() => setPanel('car')} setFav={setFav} />}
       </>}
       {!live && mode === 'home' && free && <><div class="corner low"><Btn n="menu" label="Menu" onClick={() => setPanel('settings')} /></div><FreeDrive onReport={() => setPanel('report')} search={() => setFind('to')} /></>}
-      {!live && mode === 'plan' && (S.pin.value ? <PinCard onStop={(p) => { const t = S.trip.peek()!; void N.go(t.to, { from: t.from, stops: [...t.stops, p] }); }} /> : <Plan onEdit={setFind} onStops={() => setFind('stop')} onPois={() => setPanel('pois')} />)}
+      {!live && mode === 'plan' && (S.pin.value ? <PinCard onStop={(p) => { const t = S.trip.peek()!; void N.go(t.to, { from: t.from, stops: [...t.stops, p], foot: t.foot }); }} /> : <Plan onEdit={setFind} onStops={() => setFind('stop')} onPois={() => setPanel('pois')} />)}
       {!live && S.driving.value && <Drive onReport={() => setPanel('report')} onMenu={() => setPanel('menu')} />}
 
       {(panel === 'settings' || panel === 'keys') && <Menu start={panel === 'keys' ? 'dati' : null} onClose={() => setPanel(null)} setFav={setFav} />}
+      {panel === 'car' && <ParkSheet onClose={() => setPanel(null)} />}
       {panel === 'report' && <Report onClose={() => setPanel(null)} />}
       {panel === 'menu' && S.driving.value && <TripMenu onClose={() => setPanel(null)} onHud={() => setPanel('hud')} onPois={() => setPanel('pois')} onSettings={() => setPanel('settings')} />}
       {panel === 'pois' && <AlongPois onClose={() => setPanel(null)} />}

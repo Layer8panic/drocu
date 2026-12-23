@@ -57,6 +57,7 @@ export function mapStyle(night: boolean): StyleSpecification {
       { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': c.water, 'line-width': w(9, 0.5, 14, 2, 18, 8) } },
       { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 4] as unknown as ExpressionSpecification, paint: { 'line-color': c.border, 'line-width': 1, 'line-dasharray': [3, 3], 'line-opacity': 0.6 } },
       { id: 'rail', type: 'line', ...src, 'source-layer': 'transportation', minzoom: 12, filter: all(line, cls('rail', 'transit')), paint: { 'line-color': c.rail, 'line-width': w(12, 0.6, 18, 4), 'line-dasharray': [4, 2] } },
+      { id: 'path', type: 'line', ...src, 'source-layer': 'transportation', minzoom: 14.5, filter: all(line, cls('path')), layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'subclass'], 'steps', '#c0603a', night ? '#6f8a80' : '#8d9a86'] as unknown as ExpressionSpecification, 'line-width': w(14.5, 0.8, 18, 3.5), 'line-dasharray': [1.5, 1.6] } },
       ...edges,
       ...fills,
       { id: 'ferry', type: 'line', ...src, 'source-layer': 'transportation', filter: all(line, cls('ferry')), paint: { 'line-color': c.waterText, 'line-width': 1.2, 'line-dasharray': [3, 3] } },
@@ -124,6 +125,7 @@ export function neonStyle(): StyleSpecification {
       { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': '#0c5870', 'line-width': w(9, 0.5, 14, 1.6, 18, 6) } },
       { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: e(['<=', ['get', 'admin_level'], 4]), paint: { 'line-color': '#ff2f5f', 'line-width': 1, 'line-dasharray': [6, 3], 'line-opacity': 0.5 } },
       { id: 'rail', type: 'line', ...src, 'source-layer': 'transportation', minzoom: 12, filter: all(line, cls('rail', 'transit')), paint: { 'line-color': '#7a5cff', 'line-width': w(12, 0.5, 18, 2.5), 'line-dasharray': [6, 3], 'line-opacity': 0.6 } },
+      { id: 'path', type: 'line', ...src, 'source-layer': 'transportation', minzoom: 14.5, filter: all(line, cls('path')), layout: { 'line-cap': 'round' }, paint: { 'line-color': e(['match', ['get', 'subclass'], 'steps', '#ffb13d', '#2dffa8']), 'line-width': w(14.5, 0.6, 18, 2.6), 'line-dasharray': [1.5, 1.8], 'line-opacity': 0.75 } },
       ...part('glow'), ...part('edge'), ...part('core'),
       { id: 'plots', type: 'line', ...src, 'source-layer': 'building', minzoom: 14, paint: { 'line-color': '#ff2f5f', 'line-width': w(14, 0.4, 18, 1.8), 'line-opacity': 0.7 } },
       {

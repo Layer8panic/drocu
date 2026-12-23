@@ -80,6 +80,9 @@ export function instruction(s: Step, voice = false): string {
     case 'keep': return `${s.dir === 'straight' ? 'Vai dritto' : `Tieni la ${side(s)}`}${to}`;
     case 'merge': return `Immettiti${goal ? tail : on}`;
     case 'ferry': return `Imbarcati sul traghetto${on}`;
+    case 'stairs': return 'Prendi le scale';
+    case 'escalator': return 'Prendi la scala mobile';
+    case 'lift': return 'Prendi l’ascensore';
     case 'cont': return `Continua${tail}`;
     default:
       if (s.dir === 'uturn') return 'Fai inversione';

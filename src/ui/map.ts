@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Fix, LL, Route } from '../core/types.ts';
-import { driveZoom, nearTurn } from '../core/camera.ts';
+import { driveZoom, nearTurn, walkZoom } from '../core/camera.ts';
 import { angle, boxOf, lerp, move, pointAt, segAt, turn } from '../core/geo.ts';
 import { CAT, it } from '../core/format.ts';
 import * as S from '../nav/state.ts';
@@ -270,7 +270,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       trip.stops.forEach((s, i) => want.set(`st${i}${s.at.lat}`, () => new gl.Marker({ element: el('mk-stop', String(i + 1), `Tappa ${i + 1}`) }).setLngLat(xy(s.at))));
     }
     if (pin) want.set(`pin${pin.at.lat}${pin.at.lng}`, () => new gl.Marker({ element: el('spot lock', `<i class="mk-end">${iconSvg('pin', 20)}</i>`, 'Punto scelto'), anchor: 'bottom' }).setLngLat(xy(pin.at)));
-    if (park && !driving) want.set(`car${park.t}`, () => new gl.Marker({ element: el('mk mk-car', iconSvg('car', 18), 'La tua auto') }).setLngLat(xy(park.at)));
+    if (park && (!driving || r?.foot)) want.set(`car${park.t}${park.at.lat}${park.at.lng}`, () => new gl.Marker({ element: el('mk mk-car', iconSvg('car', 18), 'La tua auto') }).setLngLat(xy(park.at)));
     for (const [k, m] of marks) if (!want.has(k)) (m.remove(), marks.delete(k));
     for (const [k, f] of want) if (!marks.has(k)) marks.set(k, f().addTo(map));
   }
@@ -291,7 +291,8 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     const dt = Math.min(1.6, (now - at) / 1000) * x;
     if (r && along !== null) {
       const q = pointAt(r.pts, r.cum, along + f.speed * dt);
-      return { p: q.at, h: q.heading };
+      // a piedi conta dove guardi, non dove va la strada
+      return { p: q.at, h: r.foot ? S.compassDeg.peek() ?? (f.speed > 0.7 ? f.heading : null) ?? q.heading : q.heading };
     }
     const h = f.speed > 1.5 ? f.heading : S.compassDeg.peek() ?? f.heading;
     return { p: f.speed > 1.5 && f.heading !== null ? move(f, f.speed * dt, f.heading) : f, h };
@@ -311,7 +312,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     if (idle === 0) pacing(now - lastTick);
     lastTick = now;
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
-    if (dt < 1 / 45) return;
+    if (dt < (S.active.peek()?.foot ? 1 / 24 : 1 / 45)) return; // a piedi bastano meno fotogrammi e la batteria ringrazia
     lastFrame = now;
     const t = target(performance.now());
     if (!t) return;
@@ -334,8 +335,8 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     // la velocità del GPS balla: si usa una media, così lo zoom respira invece di scattare
     pace += (speed - pace) * (jump ? 1 : 1 - Math.exp(-dt * 0.8));
     const turnIn = nav && v?.step && !v.off ? v.stepIn : null, near = turnIn === null ? 0 : nearTurn(turnIn, pace);
-    const zoom = walk ? 18 : moving ? driveZoom(pace, turnIn) : s.view3d ? 16.3 : 15.2;
-    const pitch = !s.view3d ? 0 : lerp(S.neon.peek() ? 62 : 56, 45, near);
+    const zoom = walk && nav ? walkZoom(turnIn) : moving ? driveZoom(pace, turnIn) : s.view3d ? 16.3 : 15.2;
+    const pitch = !s.view3d ? 0 : walk ? 40 : lerp(S.neon.peek() ? 62 : 56, 45, near);
     const cam = moving && !s.northUp ? pose.h : 0;
     const slow = 1 - Math.exp(-dt * 1.6);
     pose.zoom += (zoom - pose.zoom) * (jump ? 1 : slow);

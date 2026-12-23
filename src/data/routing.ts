@@ -19,9 +19,11 @@ export interface Ask { from: LL; heading?: number | null; stops: Place[]; to: Pl
 
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 
+const dark = (h = new Date().getHours()) => h >= 20 || h < 6;
 function costing(s: Settings, foot: boolean, extra: Record<string, unknown> = {}) {
   const c = foot ? 'pedestrian' : s.vehicle === 'truck' ? 'truck' : s.vehicle === 'moto' ? 'motorcycle' : 'auto';
-  const o = foot ? {} : { use_tolls: s.avoid.tolls ? 0 : 0.5, use_highways: s.avoid.highways ? 0 : 1, use_ferry: s.avoid.ferries ? 0 : 0.5, ...extra };
+  // a piedi di notte si preferiscono le strade illuminate; le scale pesano quanto dieci minuti se non le vuoi
+  const o = foot ? { walking_speed: s.pace, step_penalty: s.noStairs ? 600 : 10, use_lit: dark() ? 0.8 : 0, ...(s.noStairs ? { elevator_penalty: 0 } : {}) } : { use_tolls: s.avoid.tolls ? 0 : 0.5, use_highways: s.avoid.highways ? 0 : 1, use_ferry: s.avoid.ferries ? 0 : 0.5, ...extra };
   return { costing: c, costing_options: { [c]: o } };
 }
 

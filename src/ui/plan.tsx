@@ -11,6 +11,8 @@ import { warm } from '../data/italia.ts';
 import { favs, recents, search } from '../data/search.ts';
 import { weatherLine } from '../data/weather.ts';
 import { Strip } from './strip.tsx';
+import { CarBanner } from './park.tsx';
+import { walkS } from '../core/parking.ts';
 import { tomtomKey } from '../data/traffic.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
@@ -38,19 +40,16 @@ export function Fill({ route }: { route?: boolean }) {
 
 /* ------------------------------ schermata iniziale ------------------------------ */
 
-export function Home({ open, setFav }: { open: () => void; setFav: (k: 'home' | 'work') => void }) {
+export function Home({ open, setFav, openCar }: { open: () => void; openCar: () => void; setFav: (k: 'home' | 'work') => void }) {
   const f = favs.get();
   const usual = useMemo(() => recents.usual(), []);
   const [res, setRes] = useState(N.resumable);
-  const [ask, setAsk] = useState(false);
-  const park = S.parked.value;
   const tile = (n: IconName, t: string, sub: string, go: () => void) => <button class="tile" onClick={go}><Icon n={n} /><span><b>{t}</b><small>{sub}</small></span></button>;
-  const here = S.fix.value;
   return (
     <div class="home" data-inset="bottom">
       {S.lastTrip.value && <div class="banner"><Icon n="flag" /><span class="grow"><b>{S.lastTrip.value.to || 'Viaggio finito'}</b><small>{it(S.lastTrip.value.km, 1)} km in {fmtTime(S.lastTrip.value.min * 60)}, media {Math.round(S.lastTrip.value.avg)} km/h</small></span><Btn n="close" label="Chiudi" onClick={() => (S.lastTrip.value = null)} /></div>}
       {res && <div class="banner"><Icon n="road" /><button class="grow" onClick={() => void N.resume()}><b>Riprendi il viaggio</b><small>verso {res.to.title}</small></button><Btn n="close" label="Lascia stare" onClick={() => (N.forgetResume(), setRes(null))} /></div>}
-      {park && <div class="banner"><Icon n="car" />{ask ? <><b class="grow">Tolgo il segno dell’auto?</b><button class="mini" onClick={() => S.setParked(null)}>Sì, togli</button><button class="mini" onClick={() => setAsk(false)}>No</button></> : <><button class="grow" onClick={() => void N.go({ title: 'La tua auto', sub: park.label, at: park.at }, { foot: true })}><b>Torna all’auto a piedi</b><small>lasciata alle {clock(park.t)}{here ? `, a ${fmtDist(dist(here, park.at))}` : ''}</small></button><Btn n="close" label="Dimentica l’auto" onClick={() => setAsk(true)} /></>}</div>}
+      <CarBanner open={openCar} />
       {(S.gps.value === 'denied' || S.gps.value === 'none') && <div class="banner warn"><Icon n="locate" /><span><b>Posizione spenta</b><small>Su iPhone: Impostazioni, App, Safari, Posizione, Consenti. Poi riapri Drocu.</small></span></div>}
       <button class="finder" onClick={open}><Icon n="search" /><span>Dove andiamo?</span></button>
       <Fill />
@@ -58,6 +57,7 @@ export function Home({ open, setFav }: { open: () => void; setFav: (k: 'home' | 
         {usual && usual.title !== f.home?.title && usual.title !== f.work?.title && tile('clock', usual.title, 'di solito a quest’ora', () => void N.go(usual))}
         {tile('home', 'Casa', f.home?.title ?? 'Imposta', () => (f.home ? void N.go(f.home) : setFav('home')))}
         {tile('work', 'Lavoro', f.work?.title ?? 'Imposta', () => (f.work ? void N.go(f.work) : setFav('work')))}
+        {!S.parked.value && S.fix.value && tile('car', 'Auto qui', 'Segna il parcheggio', () => void N.parkHere())}
       </div>
     </div>
   );
@@ -188,6 +188,7 @@ function RouteRow({ r, on, fastest }: { r: Route; on: boolean; fastest: Route })
     <button class="route" role="radio" aria-checked={on} onClick={() => N.select(r.id)}>
       <span class="split"><strong>{fmtTime(m.time)}</strong><span class="num">{fmtDist(r.dist)}</span></span>
       <b>{r.foot ? 'A piedi' : r.name}</b>
+      {r.foot && <small>{[`circa ${(Math.round(r.dist / 72) * 100).toLocaleString('it-IT')} passi`, r.climb && r.climb > 15 && `${r.climb} m di salita`, r.steps.some((x) => x.kind === 'stairs') && 'ci sono scale', `arrivi alle ${clock(Date.now() + r.time * 1000)}`].filter(Boolean).join(' · ')}</small>}
       {!r.foot && <small>{[extra > 90 && `${fmtTime(extra)} in più`, `circa ${it(m.cost, 2)} € di ${s.vehicle === 'ev' ? 'ricarica' : 'carburante'}`, r.toll ? 'pedaggio' : 'senza pedaggio', r.ferry && 'traghetto', r.climb && r.climb > 250 && `${r.climb} m di salita`].filter(Boolean).join(' · ')}</small>}
       {r.delay !== null && <small class={r.delay > 300 ? 'bad' : 'good'}>{r.delay > 60 ? `${fmtTime(r.delay)} di traffico` : 'Traffico scorrevole'}</small>}
       {r.ztl.length > 0 && <small class="bad">Entra in: {r.ztl.join(', ')}</small>}
@@ -201,7 +202,7 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
   if (!t) return null;
   const goal = (g: Goal) => (S.set({ goal: g }), N.pick());
   const fastest = best(list, 'fast', s, 1.8) ?? list[0];
-  const wx = weatherLine(S.weather.value);
+  const wx = weatherLine(S.weather.value, act?.foot);
   const demo = act?.engine === 'demo';
   const ev = s.vehicle === 'ev' && act ? s.charge - (metrics(act, s, 0).use / s.battery) * 100 : null;
   return (
@@ -210,14 +211,15 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
         <Btn n="back" label="Torna alla mappa" onClick={N.home} />
         <div class="grow">
           <button onClick={() => onEdit('from')}><i class="dot" /><span>{t.from?.title ?? 'La tua posizione'}</span></button>
-          {t.stops.map((p, i) => <div class="stop" key={i}><i class="dot s" /><span class="grow">{p.title}</span><Btn n="close" label={`Togli la tappa ${p.title}`} onClick={() => void N.go(t.to, { from: t.from, stops: t.stops.filter((_, k) => k !== i) })} /></div>)}
+          {t.stops.map((p, i) => <div class="stop" key={i}><i class="dot s" /><span class="grow">{p.title}</span><Btn n="close" label={`Togli la tappa ${p.title}`} onClick={() => void N.go(t.to, { from: t.from, foot: t.foot, stops: t.stops.filter((_, k) => k !== i) })} /></div>)}
           <button onClick={() => onEdit('to')}><i class="dot e" /><b>{t.to.title}</b></button>
         </div>
-        {!demo && !t.foot && <Btn n="plus" label="Aggiungi una tappa" onClick={onStops} />}
+        {!demo && !S.toCar.value && <Btn n="plus" label="Aggiungi una tappa" onClick={onStops} />}
       </div>
       <div class="planner" data-inset="bottom">
         {S.problem.value ? <div class="problem"><p>{S.problem.value}</p><div class="btns"><button class="wide" onClick={() => void N.go(t.to, { from: t.from, stops: t.stops, foot: t.foot })}>Riprova</button><button class="wide" onClick={() => onEdit('from')}>Scegli la partenza</button></div></div> : (
           <>
+            {!demo && !S.toCar.value && <div class="seg how" role="radiogroup" aria-label="Come ci vai">{([[false, 'car', s.vehicle === 'moto' ? 'In moto' : 'In auto'], [true, 'walk', 'A piedi']] as const).map(([w, n, x]) => <button key={n} role="radio" aria-checked={!!t.foot === w} onClick={() => !!t.foot !== w && void N.go(t.to, { from: t.from, stops: t.stops, foot: w })}><Icon n={n} size={20} />{x}</button>)}</div>}
             {!t.foot && list.length > 1 && <div class="chips" role="radiogroup" aria-label="Che percorso preferisci">{(Object.keys(GOAL) as Goal[]).map((g) => <button key={g} role="radio" aria-checked={s.goal === g} title={GOAL[g].hint} onClick={() => goal(g)}>{GOAL[g].name}</button>)}</div>}
             <div class="routes" role="radiogroup" aria-label="Percorsi">
               {S.planning.value && !list.length && <><div class="ghost" /><p class="mute">Calcolo la strada…</p></>}
@@ -226,8 +228,8 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
               {act && !act.foot && !demo && !S.more.value && act.delay === null && !tomtomKey(s) && <p class="mute">Tempi senza traffico: per averlo serve una chiave gratuita, la trovi spiegata nel menu, Dati e chiavi.</p>}
               {act && <div class="info">
               {S.warning.value && <p class={`wx lv${S.warning.value.level}`}><Icon n="flag" size={18} />Allerta {LEVEL[S.warning.value.level]} per {S.warning.value.risk}, zona {S.warning.value.zone} (Protezione Civile)</p>}
-              {wx && <button class="wx" onClick={() => (S.maps.value = 'road')}><Icon n="road" size={18} /><span class="grow">{wx}</span><u>Mappa</u></button>}
-              <Strip />
+              {wx && <button class="wx" onClick={() => (S.maps.value = act.foot ? 'rain' : 'road')}><Icon n={act.foot ? 'rain' : 'road'} size={18} /><span class="grow">{wx}</span><u>Mappa</u></button>}
+              {!act.foot && <Strip />}
               {!act.foot && !demo && <Fill route />}
               {ev !== null && <p class="wx"><Icon n="bolt" size={18} />{ev > 5 ? `Arrivi con circa il ${Math.round(ev)}% di batteria` : 'Con questa carica non ci arrivi: aggiungi una colonnina'}</p>}
               </div>}
@@ -248,5 +250,6 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
 export function PinCard({ onStop }: { onStop?: (p: Place) => void }) {
   const p = S.pin.value;
   if (!p) return null;
-  return <div class="pincard" data-inset="bottom"><div class="split"><span><b>{p.title}</b><small>{p.sub}</small></span><Btn n="close" label="Chiudi" onClick={() => (S.pin.value = null)} /></div><div class="btns">{onStop && <button class="wide" onClick={() => onStop(p)}>Tappa</button>}<button class="wide" onClick={() => void N.share(p.title, N.linkTo(p))}><Icon n="share" />Invia</button><button class="cta" onClick={() => void N.go(p)}>Vai qui</button></div></div>;
+  const here = S.fix.value, far = here && dist(here, p.at);
+  return <div class="pincard" data-inset="bottom"><div class="split"><span><b>{p.title}</b><small>{p.sub}</small></span><Btn n="close" label="Chiudi" onClick={() => (S.pin.value = null)} /></div><div class="btns">{onStop && <button class="wide" onClick={() => onStop(p)}>Tappa</button>}<button class="wide" onClick={() => void N.share(p.title, N.linkTo(p))}><Icon n="share" />Invia</button><button class="cta" onClick={() => void N.go(p)}>Vai qui</button></div>{!onStop && <div class="btns"><button class="wide" onClick={() => (void N.parkHere(p.at), (S.pin.value = null))}><Icon n="car" size={20} />Auto qui</button><button class="wide" onClick={() => void N.go(p, { foot: true })}><Icon n="walk" size={20} />A piedi{far !== null && far < 15_000 ? `, ${fmtTime(walkS(far, S.settings.value.pace))}` : ''}</button></div>}</div>;
 }

@@ -37,7 +37,7 @@ export interface Span {
   rough?: boolean;
 }
 
-export type StepKind = 'depart' | 'arrive' | 'via' | 'cont' | 'turn' | 'keep' | 'ramp' | 'exit' | 'merge' | 'round' | 'ferry';
+export type StepKind = 'depart' | 'arrive' | 'via' | 'cont' | 'turn' | 'keep' | 'ramp' | 'exit' | 'merge' | 'round' | 'ferry' | 'stairs' | 'escalator' | 'lift';
 export type Dir = 'left' | 'right' | 'straight' | 'uturn';
 export interface Lane { dirs: string[]; on: boolean }
 
@@ -124,6 +124,9 @@ export interface Settings {
   keys: { tomtom: string; here: string; fly: string };
   /** aerei ed elicotteri vicini sulla mappa */
   planes: boolean;
+  /** passo a piedi, km/h */
+  pace: 4 | 5 | 6;
+  noStairs: boolean;
   /** rilievo vero del terreno */
   relief: boolean;
 }

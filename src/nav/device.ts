@@ -88,12 +88,15 @@ export async function compass(cb: (deg: number) => void): Promise<boolean> {
     return false; // non era un tocco valido: si riprova al prossimo
   }
   let t = 0;
-  addEventListener('deviceorientation', (e) => {
+  const hear = (e: Event) => {
     const x = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
     const h = x.webkitCompassHeading ?? (x.absolute && x.alpha !== null ? 360 - x.alpha : undefined);
     if (h === undefined || Date.now() - t < 200) return;
     t = Date.now();
     cb((h + (screen.orientation?.angle ?? 0)) % 360);
-  });
+  };
+  addEventListener('deviceorientation', hear);
+  // su Android il nord vero arriva solo da quest'altro
+  addEventListener('deviceorientationabsolute', hear);
   return true;
 }

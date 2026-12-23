@@ -12,6 +12,7 @@ import { ABOUT, isWho, NAMES } from '../nav/recorded.ts';
 import { about, foreign, hush, say, unlock, voices } from '../nav/voice.ts';
 import type { IconName } from './icons.tsx';
 import { Icon } from './icons.tsx';
+import { WalkOptions } from './park.tsx';
 import { Btn, FUEL, Seg, Slide, Switch } from './bits.tsx';
 
 export type Page = 'mezzo' | 'percorsi' | 'avvisi' | 'voce' | 'mappa' | 'dati' | 'viaggi';
@@ -163,6 +164,8 @@ function Percorsi({ setFav }: Props) {
       {row('tolls', 'Evita i pedaggi')}
       {row('highways', 'Evita le autostrade')}
       {row('ferries', 'Evita i traghetti')}
+      <h3>A piedi</h3>
+      <WalkOptions />
       <h3>I tuoi indirizzi</h3>
       <div class="links"><button onClick={() => setFav('home')}>Casa: {f.home?.title ?? 'imposta'}</button><button onClick={() => setFav('work')}>Lavoro: {f.work?.title ?? 'imposta'}</button></div>
     </>
