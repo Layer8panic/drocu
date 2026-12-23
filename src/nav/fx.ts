@@ -26,5 +26,8 @@ export function chain(c: BaseAudioContext, src: AudioNode, cabin: boolean): void
       body.connect(filter('highpass', 350, 0)).connect(d).connect(g).connect(k);
     }
   }
-  k.connect(c.destination);
+  // margine: la somma dei rami supererebbe il massimo e gracchierebbe
+  const out = c.createGain();
+  out.gain.value = 0.8;
+  k.connect(out).connect(c.destination);
 }
