@@ -37,6 +37,7 @@ const locator = new Locator(onFix, (g) => {
 S.settings.subscribe((s) => {
   voice.uri = s.voice;
   voice.rate = s.rate;
+  voice.pitch = s.pitch;
   if (s.muted && !voice.muted) hush();
   voice.muted = s.muted;
   guide?.configure(s);

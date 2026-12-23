@@ -62,6 +62,11 @@ header .round, .foot .round, .searchbar .round, .places .round, .tripbar .round,
 .lv1 { color: #ffd84a; } .lv2 { color: #ff9b3d; } .lv3 { color: #ff5a5a; }
 :root:not([data-theme='night']) .lv1 { color: #7a5b00; } :root:not([data-theme='night']) .lv2 { color: #a34700; } :root:not([data-theme='night']) .lv3 { color: #b3160c; }
 
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.picks button { min-height: 48px; padding: 0 16px; border-radius: 12px; background: var(--raise); font-weight: 600; }
+.picks [aria-checked='true'] { background: var(--gold); color: var(--on-gold); }
+[data-look='neon'] .picks button { border-radius: 3px; }
+
 /* ---- cartelli ---- */
 .limit { width: var(--s); height: var(--s); flex: none; border-radius: 50%; background: #fff; color: #111; border: calc(var(--s) * .125) solid #d3221a; display: grid; place-items: center; font: 700 calc(var(--s) * .46)/1 var(--sc); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .limit .three { font-size: .84em; letter-spacing: -.05em; }

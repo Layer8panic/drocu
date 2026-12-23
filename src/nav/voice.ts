@@ -46,7 +46,7 @@ const quality = (v: SpeechSynthesisVoice) => (robot(v) ? 3 : /premium/i.test(v.n
 export function voices(): SpeechSynthesisVoice[] {
   if (!has) return [];
   const it = speechSynthesis.getVoices().filter((v) => /^it/i.test(v.lang));
-  return it.filter((v, i) => it.findIndex((x) => x.name === v.name) === i).sort((a, b) => quality(a) - quality(b) || a.name.localeCompare(b.name));
+  return it.filter((v, i) => it.findIndex((x) => x.name === v.name) === i).sort((a, b) => quality(a) - quality(b) || +/^alice/i.test(a.name) - +/^alice/i.test(b.name) || a.name.localeCompare(b.name));
 }
 
 interface Item { text: string; p: number; at: number }
@@ -55,7 +55,7 @@ let now: Item | null = null;
 /** la frase in corso va tenuta da parte: Safari altrimenti la butta via a metà e resta muto */
 let talking: SpeechSynthesisUtterance | null = null;
 let cut: (() => void) | null = null;
-export const voice = { uri: '', rate: 1, muted: false };
+export const voice = { uri: '', rate: 1, pitch: 1, muted: false };
 
 /** I messaggi vecchi scadono: una svolta detta in ritardo è peggio di una non detta. */
 const LIFE = 7000;
@@ -78,6 +78,7 @@ function pump() {
   const u = new SpeechSynthesisUtterance(it.text);
   u.lang = 'it-IT';
   u.rate = voice.rate;
+  u.pitch = voice.pitch;
   const v = voices();
   // se l'elenco ha solo voci robotiche si lascia scegliere all'iPhone
   u.voice = v.find((x) => x.voiceURI === voice.uri) ?? (v[0] && !robot(v[0]) ? v[0] : null);

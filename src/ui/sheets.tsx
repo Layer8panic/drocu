@@ -7,7 +7,7 @@ import { favs } from '../data/search.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
 import { hereKey, tomtomKey } from '../data/traffic.ts';
-import { say, unlock, voices } from '../nav/voice.ts';
+import { hush, say, unlock, voices } from '../nav/voice.ts';
 import { Icon } from './icons.tsx';
 import { CatBadge, FUEL, Seg, Sheet, Slide, Switch } from './bits.tsx';
 import { Steps } from './drive.tsx';
@@ -53,6 +53,8 @@ function save(name: string, text: string) {
 }
 const day = (d: string) => d.split('-').reverse().join('/');
 
+const TRY = 'Tra 400 metri tieni la destra, direzione Bologna';
+
 export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav: (k: 'home' | 'work') => void }) {
   const s = S.settings.value, set = S.set;
   const [vs, setVs] = useState(voices);
@@ -94,9 +96,14 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <Switch label="Copilota nelle curve" hint="Te le dice prima: curva stretta a destra, scendi a 40" on={s.rally} set={(rally) => set({ rally })} />
 
       <h3>Voce</h3>
-      {vs.length ? <label class="field"><b>Voce</b><select value={s.voice} onChange={(e) => set({ voice: e.currentTarget.value })}><option value="">Scegli tu la migliore</option>{vs.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label> : <p class="mute">Su questo dispositivo non trovo voci italiane.</p>}
+      {vs.length ? (
+        <div class="field"><b>Tocca una voce per sentirla e sceglierla</b><div class="picks" role="radiogroup" aria-label="Voce">
+          {[{ voiceURI: '', name: 'Automatica' }, ...vs].map((v) => <button key={v.voiceURI} type="button" role="radio" aria-checked={s.voice === v.voiceURI} onClick={() => (set({ voice: v.voiceURI }), unlock(), hush(), say(TRY, 9))}>{v.name.replace(/\s*\(Ital.*$/i, '')}</button>)}
+        </div></div>
+      ) : <p class="mute">Su questo dispositivo non trovo voci italiane.</p>}
+      <Slide label="Tono" value={s.pitch} min={0.6} max={1.5} step={0.05} show={(v) => (v < 0.95 ? 'più basso' : v > 1.05 ? 'più alto' : 'naturale')} set={(pitch) => set({ pitch })} />
       <Slide label="Velocità" value={s.rate} min={0.8} max={1.4} step={0.05} show={(v) => `${it(v, 2)}×`} set={(rate) => set({ rate })} />
-      <button class="wide" onClick={() => (unlock(), say('Tra 400 metri tieni la destra, direzione Bologna', 9))}><Icon n="sound" />Fammi sentire</button>
+      <button class="wide" onClick={() => (unlock(), say(TRY, 9))}><Icon n="sound" />Fammi sentire</button>
       <p class="mute">Se non senti niente: togli il silenzioso, alza il volume mentre parla e controlla il Bluetooth dell’auto.</p>
 
       <h3>Mappa</h3>

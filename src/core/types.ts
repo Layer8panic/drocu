@@ -115,6 +115,8 @@ export interface Settings {
   muted: boolean;
   voice: string;
   rate: number;
+  /** tono della voce, 1 = naturale */
+  pitch: number;
   theme: 'auto' | 'day' | 'night';
   look: 'neon' | 'classic';
   northUp: boolean;

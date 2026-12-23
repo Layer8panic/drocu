@@ -17,7 +17,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, pitch: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
