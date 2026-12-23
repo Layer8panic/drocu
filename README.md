@@ -14,6 +14,9 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 - Funziona anche senza destinazione: basta muoversi.
 - Mappa in 3D: due dita per ruotarla e inclinarla. Lo zoom segue la velocità e si stringe alle svolte.
 - Copilota nelle curve (dalle impostazioni): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
+- Voce registrata, Sara o Nicola (Kokoro-82M, Apache-2.0): i pezzi fissi stanno nel repo, i nomi di strade e città li incide GitHub (`.github/workflows/italia.yml`).
+- Consiglia sempre dove fare il pieno: prezzo, deviazione e tempo insieme. Lo mostra da fermo, scegliendo il percorso e in marcia.
+- Punti di interesse sulla mappa, toccabili per andarci.
 - Segue il percorso in galleria quando il GPS sparisce, e lo dice.
 - Colori dei cartelli veri: verde in autostrada, blu fuori città, bianco in centro.
 
@@ -24,7 +27,7 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 | Autovelox, Tutor, semafori, ZTL, aree di sosta, colonnine | OpenStreetMap | ogni mattina, dentro l'app |
 | Prezzi carburanti | MIMIT, open data IODL 2.0 | ogni mattina, dentro l'app |
 | Percorsi, manovre, corsie, limiti, salite | Valhalla (FOSSGIS); OSRM di riserva | sul momento |
-| Limiti senza destinazione | Overpass, poi Valhalla | sul momento, poi 30 giorni sul telefono |
+| Limiti ovunque, vie, 4,6 milioni di civici, paesi | OpenStreetMap, estratto Geofabrik (`scripts/italia.py`) | ogni settimana, dentro l'app |
 | Meteo lungo la strada, temperatura dove sei | Open-Meteo; MET Norway di riserva | sul momento |
 | Altitudine | GPS dell'iPhone; quota del terreno da Valhalla negli altri casi | sul momento |
 | Allerte temporali, frane, piene | Protezione Civile, CC-BY 4.0 | due volte al giorno, dentro l'app |

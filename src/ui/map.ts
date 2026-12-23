@@ -13,6 +13,7 @@ import { tomtomKey } from '../data/traffic.ts';
 import { mapStyle, neonStyle } from './mapstyle.ts';
 import { inset } from './map-shared.ts';
 import type { MapHandle } from './map-shared.ts';
+import type { IconName } from './icons.tsx';
 import { catSvg, iconSvg } from './icons.tsx';
 
 gl.setWorkerUrl(workerUrl);
@@ -38,11 +39,56 @@ const el = (cls: string, html: string, label?: string) => {
   return d;
 };
 
+type Img = ImageData;
+const PLACES: Record<string, { name: string; icon: IconName; color: string; of: string[] }> = {
+  fuel: { name: 'Distributore', icon: 'fuel', color: '#fff200', of: ['fuel', 'charging_station'] },
+  health: { name: 'Salute', icon: 'health', color: '#2bff9e', of: ['hospital', 'pharmacy', 'doctors', 'clinic', 'dentist', 'veterinary'] },
+  parking: { name: 'Parcheggio', icon: 'parking', color: '#3aa0ff', of: ['parking'] },
+  food: { name: 'Mangiare e bere', icon: 'food', color: '#ff4fa3', of: ['restaurant', 'fast_food', 'cafe', 'bar', 'beer', 'ice_cream', 'bakery'] },
+  shop: { name: 'Negozio', icon: 'shop', color: '#ff9a2e', of: ['shop', 'grocery', 'clothing_store', 'alcohol_shop', 'furniture', 'hairdresser', 'laundry', 'car', 'bicycle', 'books'] },
+  bed: { name: 'Dormire', icon: 'bed', color: '#b78bff', of: ['lodging', 'campsite'] },
+  see: { name: 'Da vedere', icon: 'see', color: '#19e6ff', of: ['museum', 'attraction', 'castle', 'monument', 'place_of_worship', 'theatre', 'cinema', 'art_gallery', 'music', 'stadium', 'zoo', 'historic'] },
+  bank: { name: 'Banca', icon: 'euro', color: '#c6ff3d', of: ['bank', 'atm'] },
+  police: { name: 'Uffici e sicurezza', icon: 'police', color: '#ff5a5a', of: ['police', 'fire_station', 'town_hall', 'post', 'office'] },
+  school: { name: 'Scuola', icon: 'school', color: '#ffd36b', of: ['school', 'college', 'library'] },
+  bus: { name: 'Trasporti', icon: 'bus', color: '#7cc7ff', of: ['bus', 'railway', 'aerialway', 'harbor', 'airport'] },
+  tree: { name: 'Verde e sport', icon: 'tree', color: '#5dffb0', of: ['park', 'garden', 'playground', 'sports_centre', 'swimming', 'golf', 'pitch'] },
+};
+/** Targhetta ad angoli tagliati con bordo acceso; in stile classico un cerchio pieno. */
+async function tag(icon: IconName, color: string, neon: boolean): Promise<Img> {
+  const N = 84, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  if (neon) for (const [i, [x, y]] of [[14, 14], [58, 14], [70, 26], [70, 70], [26, 70], [14, 58]].entries()) i ? g.lineTo(x, y) : g.moveTo(x, y);
+  else g.arc(42, 42, 27, 0, 7);
+  g.closePath();
+  g.fillStyle = neon ? '#0b0712' : color;
+  g.fill();
+  if (neon) {
+    g.strokeStyle = g.shadowColor = color;
+    g.shadowBlur = 11;
+    g.lineWidth = 3.5;
+    g.stroke();
+    g.stroke();
+    g.shadowBlur = 0;
+    g.fillStyle = color;
+    g.fillRect(14, 74, 22, 3); // tacca sotto, come un'etichetta di bordo
+  }
+  const im = new Image();
+  im.src = `data:image/svg+xml,${encodeURIComponent(iconSvg(icon, 40).replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" color="${neon ? color : '#1a1a1a'}"`))}`;
+  await im.decode().catch(() => {});
+  if (im.width) g.drawImage(im, 23, 23, 38, 38);
+  return g.getImageData(0, 0, N, N);
+}
+
 export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHandle {
   const start = S.fix.peek();
   const map = new gl.Map({
     container: box, style: styleNow(), center: start ? xy(start) : [12.2, 42.6], zoom: start ? 14 : 5.3,
     maxPitch: 75, pitch: start && S.settings.peek().view3d ? 58 : 0, attributionControl: false, fadeDuration: 150,
+    pixelRatio: Math.min(devicePixelRatio, 2), // a 3 un iPhone disegna più del doppio dei punti senza che si veda
+    maxTileCacheZoomLevels: 3, refreshExpiredTiles: false,
   });
   let ready = false;
   const off: (() => void)[] = [];
@@ -111,6 +157,37 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     map.addLayer({ id: 'done', type: 'line', source: 'done', layout: l, paint: { 'line-color': night ? '#59635f' : '#9aa39f', 'line-width': wd(1.1) } }, under);
     ready = true;
     draw();
+    void addPlaces();
+  });
+
+  /* ---------- punti di interesse: targhette luminose, una tinta per genere ---------- */
+  async function addPlaces() {
+    const neon = S.neon.peek();
+    for (const [id, g] of Object.entries(PLACES)) {
+      const img = await tag(g.icon, g.color, neon);
+      if (!map.style || S.neon.peek() !== neon) return;
+      if (!map.hasImage(`poi-${id}`)) map.addImage(`poi-${id}`, img, { pixelRatio: 3 });
+    }
+    if (map.getLayer('poi') || !map.getSource('omt')) return;
+    const kind = ['match', ['get', 'class'], ...Object.entries(PLACES).flatMap(([id, g]) => [g.of, id]), ''];
+    const color = ['match', ['get', 'class'], ...Object.values(PLACES).flatMap((g) => [g.of, neon ? g.color : S.night.peek() ? '#dfe6e3' : '#2b3432']), '#fff'];
+    map.addLayer({
+      id: 'poi', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 14.2,
+      filter: ['all', ['in', ['get', 'class'], ['literal', Object.values(PLACES).flatMap((g) => g.of)]], ['<=', ['coalesce', ['get', 'rank'], 1], ['step', ['zoom'], 6, 15, 14, 16, 40, 17, 500]]] as never,
+      layout: {
+        'icon-image': ['concat', 'poi-', kind] as never, 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.72, 17, 1] as never, 'icon-padding': 5, 'symbol-sort-key': ['match', ['get', 'class'], PLACES.fuel.of, 0, PLACES.health.of, 1, ['coalesce', ['get', 'rank'], 50]] as never,
+        'text-field': ['step', ['zoom'], '', 15.6, neon ? ['upcase', ['coalesce', ['get', 'name:it'], ['get', 'name'], '']] : ['coalesce', ['get', 'name:it'], ['get', 'name'], '']] as never,
+        'text-font': ['Barlow Semi Condensed SemiBold'], 'text-size': 11.5, 'text-letter-spacing': neon ? 0.08 : 0, 'text-anchor': 'top', 'text-offset': [0, 1.35], 'text-max-width': 9, 'text-optional': true,
+      },
+      paint: { 'text-color': color as never, 'text-halo-color': S.night.peek() ? '#07050b' : '#ffffff', 'text-halo-width': 1.6 },
+    });
+  }
+  map.on('click', 'poi', (e) => {
+    const f = e.features?.[0];
+    if (!f || S.driving.peek() || f.geometry.type !== 'Point') return;
+    const [lng, lat] = f.geometry.coordinates;
+    const g = Object.values(PLACES).find((x) => x.of.includes(String(f.properties.class)));
+    S.pin.value = { title: String(f.properties['name:it'] ?? f.properties.name ?? g?.name ?? 'Luogo'), sub: g?.name ?? '', at: { lat, lng } };
   });
 
   /* ---------- percorsi ---------- */
@@ -140,6 +217,16 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     const r = S.active.value, trip = S.trip.value, pin = S.pin.value, park = S.parked.value, driving = S.driving.value;
     const list = r ? r.alerts : S.free.value?.ahead ?? [];
     for (const a of list.slice(0, 250)) want.set(`a${a.id}`, () => new gl.Marker({ element: el(`mk mk-${CAT[a.cat].tone}`, a.limit && a.cat === 'fixed_camera' ? `${catSvg(a.cat, 16)}<b>${a.limit}</b>` : catSvg(a.cat, 17), CAT[a.cat].name) }).setLngLat(xy(a.at)));
+    // distributori consigliati: sul percorso il migliore, da fermo quelli attorno con il prezzo
+    const fill = S.fill.value;
+    if (fill) for (const p of [fill.best, ...(fill.soon ? [fill.soon] : []), ...fill.near]) {
+      const top = p.id === fill.best.id, id = `f${top ? 1 : 0}${p.id}`;
+      if (!want.has(id) && !(p.id === fill.best.id && !top)) want.set(id, () => {
+        const d = el(`mk mk-price${top ? ' best' : ''}`, `${iconSvg('fuel', 15)}<b>${it(p.value, 3)}</b>`, `${p.title}, ${it(p.value, 3)} euro`);
+        d.addEventListener('click', (e) => (e.stopPropagation(), S.driving.peek() || (S.pin.value = { title: p.title, sub: `${it(p.value, 3)} €/l · ${p.sub}`, at: p.at })));
+        return new gl.Marker({ element: d, anchor: 'bottom' }).setLngLat(xy(p.at));
+      });
+    }
     for (const p of S.pois.value.slice(0, 120)) want.set(`p${p.id}`, () => new gl.Marker({ element: el(`mk mk-poi`, `${iconSvg(p.kind === 'fuel' ? 'fuel' : p.kind === 'ev' ? 'bolt' : 'rest', 15)}${p.kind === 'fuel' ? `<b>${it(p.value, 3)}</b>` : p.kind === 'ev' && p.value ? `<b>${p.value} kW</b>` : ''}`, p.title) }).setLngLat(xy(p.at)));
     if (trip) {
       want.set(`end${trip.to.at.lat}${trip.to.at.lng}`, () => new gl.Marker({ element: el('mk-end', iconSvg('flag', 20), 'Arrivo'), anchor: 'bottom' }).setLngLat(xy(trip.to.at)));
@@ -157,7 +244,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   let shown = false;
   const pose = { lat: 0, lng: 0, h: 0, cam: 0, zoom: 15, pitch: 0, along: 0 };
   let base: { f: Fix; along: number | null; r: Route | null; at: number } | null = null;
-  let pace = 0;
+  let pace = 0, lastTick = 0;
   let raf = 0, lastFrame = 0, idle = 0;
 
   function target(now: number): { p: LL; h: number | null } | null {
@@ -173,8 +260,19 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     return { p: f.speed > 1.5 && f.heading !== null ? move(f, f.speed * dt, f.heading) : f, h };
   }
 
+  // se il telefono non sta dietro si abbassa un po' la nitidezza, non la fluidità
+  let slowRun = 0, sharp = Math.min(devicePixelRatio, 2);
+  function pacing(ms: number) {
+    slowRun = ms > 55 && ms < 400 ? slowRun + 1 : Math.max(0, slowRun - 0.5);
+    if (slowRun < 40 || sharp <= 1) return;
+    slowRun = 0;
+    map.setPixelRatio((sharp = Math.max(1, sharp - 0.5)));
+  }
+
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
+    if (idle === 0) pacing(now - lastTick);
+    lastTick = now;
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     if (dt < 1 / 45) return;
     lastFrame = now;
@@ -320,5 +418,6 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       off.forEach((f) => f());
       map.remove();
     },
+    lost: () => !!map.getCanvas().getContext('webgl2')?.isContextLost(),
   };
 }

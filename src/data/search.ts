@@ -1,5 +1,6 @@
 import type { LL } from '../core/types.ts';
 import { dist } from '../core/geo.ts';
+import { localSearch } from './italia.ts';
 import { json, local } from './net.ts';
 import type { Place } from './routing.ts';
 
@@ -22,10 +23,24 @@ export function coords(q: string): Place | null {
 
 const tidy = (list: Place[]) => list.filter((x, i) => list.findIndex((y) => (y.title === x.title && y.sub === x.sub) || dist(y.at, x.at) < 25) === i).slice(0, 8);
 
-/** Photon mentre scrivi; Nominatim se c'è un civico, perché lì è più preciso, o come riserva. */
-export async function search(q: string, near: LL | null, signal: AbortSignal): Promise<Place[]> {
+/** Prima i dati dentro l'app, subito; poi si aggiungono quelli della rete (negozi, locali, estero). */
+export async function search(q: string, near: LL | null, signal: AbortSignal, early?: (l: Place[]) => void): Promise<Place[]> {
   const c = coords(q);
   if (c) return [c];
+  const mine = await localSearch(q, near).catch(() => []);
+  if (signal.aborted) return [];
+  if (mine.length) early?.(mine);
+  // indirizzo trovato con il suo civico: non serve altro
+  if (mine[0]?.exact) return tidy(mine);
+  const net = await online(q, near, signal).catch((e) => {
+    if (signal.aborted || !mine.length) throw e;
+    return [];
+  });
+  return tidy([...mine.slice(0, 5), ...net]);
+}
+
+/** Photon mentre scrivi; Nominatim se c'è un civico, perché lì è più preciso, o come riserva. */
+async function online(q: string, near: LL | null, signal: AbortSignal): Promise<Place[]> {
   const bias = near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lng.toFixed(3)}&zoom=11` : '';
   const photon = json<{ features: Feature[] }>(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10${bias}&bbox=5.8,35.2,19,47.6`, { signal, ms: 7000 }).then((r) => r.features.map(toPlace));
   const nominatim = () => json<{ lat: string; lon: string; name: string; address: Record<string, string> }[]>(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&accept-language=it&countrycodes=it,sm,va,ch,fr,at,si&q=${encodeURIComponent(q)}`, { signal, ms: 7000, gap: 1100 }).then((r) =>

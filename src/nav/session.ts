@@ -8,7 +8,8 @@ import { effective, spanAt } from '../core/limits.ts';
 import { Guide } from '../core/guide.ts';
 import { best } from '../core/metrics.ts';
 import { CAT, LEVEL, sayDist } from '../core/format.ts';
-import { warningOn, loadCameras, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
+import { advise, sayPrice } from '../core/refuel.ts';
+import { warningOn, loadCameras, poisNear, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
 import { loadClimb, loadSpans, plan, replan } from '../data/routing.ts';
 import type { Place } from '../data/routing.ts';
 import { hereKey, incidents, tomtomKey } from '../data/traffic.ts';
@@ -20,7 +21,9 @@ import { recents } from '../data/search.ts';
 import { demoRoute } from '../data/demo.ts';
 import { local, NetError } from '../data/net.ts';
 import { awake, compass, Locator } from './device.ts';
-import { beep, hush, say, unlock, voice } from './voice.ts';
+import { instruction } from '../core/format.ts';
+import { isWho, prepare } from './recorded.ts';
+import { beep, hush, loud, resume as audio, say, unlock, voice } from './voice.ts';
 import * as S from './state.ts';
 
 let job = new AbortController();
@@ -37,9 +40,10 @@ const locator = new Locator(onFix, (g) => {
 S.settings.subscribe((s) => {
   voice.uri = s.voice;
   voice.rate = s.rate;
-  voice.pitch = s.pitch;
   if (s.muted && !voice.muted) hush();
   voice.muted = s.muted;
+  if (S.driving.peek()) loud(s.loud && !s.muted);
+  if (isWho(s.voice)) prepare(s.voice);
   guide?.configure(s);
 });
 
@@ -47,6 +51,13 @@ const spot = new HereWatch((h) => (S.here.value = h));
 setInterval(spot.again, 60_000);
 S.fix.subscribe((f) => f && S.mode.peek() !== 'sim' && spot.update(f));
 S.view.subscribe((v) => v && S.mode.peek() === 'sim' && spot.update(v.fix));
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  audio();
+  locator.wake();
+  if (S.driving.peek()) loud(S.settings.peek().loud && !S.settings.peek().muted);
+});
 
 export const locate = () => locator.start();
 let compassOn = false;
@@ -195,6 +206,42 @@ S.activeId.subscribe((id) => {
   void refreshLive();
 });
 
+/* ---- il pieno: sempre pronto il consiglio più conveniente ---- */
+let fillAt: LL | null = null, fillFor = '';
+async function adviseFill() {
+  const s = S.settings.peek(), r = S.active.peek(), f = S.fix.peek();
+  if (s.vehicle === 'ev' || r?.foot || r?.engine === 'demo') return void (S.fill.value = null);
+  const id = r ? `${r.id}${r.spansReal}${s.fuel}` : `qui${s.fuel}`;
+  const along = r ? S.view.peek()?.along ?? 0 : 0;
+  if (!r && (!f || (fillFor === id && fillAt && dist(fillAt, f) < 1500))) return;
+  [fillAt, fillFor] = [f, id];
+  try {
+    const list = r ? await poisOnRoute('fuel', r, s) : (await poisNear('fuel', f!, s, 6)).filter((p) => !p.motorway);
+    if ((S.active.peek()?.id ?? '') !== (r?.id ?? '')) return;
+    const a = advise(list, s, r ? along + 300 : 0);
+    S.fill.value = a && { ...a, near: r ? [] : [...list].sort((x, y) => x.value - y.value).slice(0, 14) };
+  } catch {
+    fillFor = ''; // prezzi non ancora sul telefono: si riprova
+  }
+}
+S.active.subscribe(() => void adviseFill());
+S.fix.subscribe((f) => f && !S.active.peek() && void adviseFill());
+setInterval(() => void adviseFill(), 60_000);
+let fuelKey = '';
+S.settings.subscribe((s) => {
+  if (fuelKey !== (fuelKey = s.fuel + s.vehicle + s.consumption)) void adviseFill();
+});
+const toldFill = new Set<string>();
+/** In viaggio lo dice una volta, quando c'è ancora tempo per decidere. */
+function tellFill(along: number, speed: number) {
+  const b = S.fill.peek()?.best;
+  if (!b || toldFill.has(b.id)) return;
+  const d = b.along - along;
+  if (d < 400 || d > Math.max(2500, speed * 110)) return;
+  toldFill.add(b.id);
+  say(`Distributore più economico tra ${sayDist(d)}, ${sayPrice(b.value)}`, 4);
+}
+
 export async function here(): Promise<LL | null> {
   const f = S.fix.peek();
   if (f && Date.now() - f.t < 90_000) return f;
@@ -232,6 +279,8 @@ const hooks = {
 };
 
 function begin(r: Route) {
+  const who = S.settings.peek().voice;
+  if (isWho(who)) prepare(who, r.steps.slice(0, 60).map((x) => instruction(x, true)));
   guide = new Guide(r, S.settings.peek(), hooks);
   guide.weather = S.weather.peek();
   if (r.engine !== 'demo' && r.dist > 60_000) void poisOnRoute('area', r, S.settings.peek()).then((a) => guide && (guide.stops = a.map((x) => ({ along: x.along, name: x.title }))), () => {});
@@ -250,6 +299,7 @@ export function start() {
     S.free.value = null;
   });
   awake(true);
+  loud(S.settings.peek().loud && !S.settings.peek().muted);
   locator.start();
   local.set('drocu2.resume', { trip: S.trip.peek(), t: Date.now() });
   const first = r.steps[0]?.road;
@@ -268,6 +318,7 @@ export function stop(log = true) {
   for (const t of timers) clearInterval(t);
   timers = [];
   hush();
+  loud(false);
   awake(false);
   const min = (Date.now() - stats.t0) / 60_000;
   if (log && S.mode.peek() === 'drive' && stats.m > 500) {
@@ -296,6 +347,7 @@ function step(f: Fix) {
   const v = guide.update(f);
   const was = S.view.peek()?.arrived;
   S.view.value = v;
+  if (!v.off) tellFill(v.along, f.speed);
   if (v.arrived && !was && S.mode.peek() === 'drive' && !guide.route.foot) S.setParked({ at: { lat: f.lat, lng: f.lng }, t: Date.now(), label: S.trip.peek()?.to.title ?? '' });
   if (v.arrived && guide.route.foot) S.setParked(null);
 }

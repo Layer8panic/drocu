@@ -1,4 +1,5 @@
 import { computed, effect, signal } from '@preact/signals';
+import type { Advice } from '../core/refuel.ts';
 import type { Warning } from '../data/bundle.ts';
 import type { Fix, Route, RouteAlert, Settings } from '../core/types.ts';
 import type { View, Weather } from '../core/guide.ts';
@@ -12,16 +13,16 @@ import type { Gps } from './device.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, pitch: 1, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: 'sara', rate: 1.05, loud: true, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 
 function initial(): Settings {
   const v = local.get<Partial<Settings> | null>('drocu2.settings', null);
-  if (v) return { ...DEFAULTS, ...v, voice: v.voice === 'riccardo' ? '' : v.voice ?? '', avoid: { ...DEFAULTS.avoid, ...v.avoid }, keys: { ...DEFAULTS.keys, ...v.keys } };
+  if (v) return { ...DEFAULTS, ...v, voice: !v.voice || /riccardo|alice/i.test(v.voice) ? 'sara' : v.voice, avoid: { ...DEFAULTS.avoid, ...v.avoid }, keys: { ...DEFAULTS.keys, ...v.keys } };
   // prima apertura dopo la versione 1: si tengono chiavi e scelte
   const o = local.get<{ apiKeys?: { tomtom?: string; here?: string }; profile?: Settings['vehicle']; newDriver?: boolean; rainLimits?: boolean; rallyMode?: boolean; muted?: boolean; voiceURI?: string; speedToleranceKmh?: number; routeGoal?: Settings['goal']; evBatteryKwh?: number }>('drocu.settings.v1', {});
   return {
-    ...DEFAULTS, vehicle: o.profile ?? 'car', consumption: o.profile === 'ev' ? 17 : 6.2, newDriver: !!o.newDriver, rainLimits: o.rainLimits ?? true, rally: !!o.rallyMode, muted: !!o.muted, voice: o.voiceURI ?? '',
+    ...DEFAULTS, vehicle: o.profile ?? 'car', consumption: o.profile === 'ev' ? 17 : 6.2, newDriver: !!o.newDriver, rainLimits: o.rainLimits ?? true, rally: !!o.rallyMode, muted: !!o.muted, voice: 'sara',
     tolerance: Math.min(15, o.speedToleranceKmh ?? 5), goal: o.routeGoal ?? 'fast', battery: o.evBatteryKwh ?? 60, keys: { tomtom: o.apiKeys?.tomtom ?? '', here: o.apiKeys?.here ?? '' },
   };
 }
@@ -65,6 +66,9 @@ export const free = signal<Free | null>(null);
 export const here = signal<{ alt: number | null; temp: number | null }>({ alt: null, temp: null });
 /** allerta della Protezione Civile sul percorso */
 export const warning = signal<Warning | null>(null);
+
+/** dove conviene fare il pieno: sul percorso, o qui vicino se non c'è una meta */
+export const fill = signal<(Advice<Poi> & { near: Poi[] }) | null>(null);
 
 export const follow = signal(true);
 /** quale mappa sta girando, e perché se è quella di riserva */

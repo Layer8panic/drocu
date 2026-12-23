@@ -265,7 +265,7 @@ export class Guide {
       const stop = this.stops.find((x) => x.along > along + 500);
       const where = stop ? `${stop.name} tra ${Math.max(1, Math.round((stop.along - along) / 1000))} km` : 'Fermati appena puoi';
       out.push({ id: 'break', kind: 'break', text: 'Guidi da più di due ore', sub: where, strong: false });
-      this.once(`b${Math.floor(h)}`, `Guidi da più di due ore. ${stop ? `${stop.name} tra ${Math.max(1, Math.round((stop.along - along) / 1000))} chilometri` : 'Fai una pausa'}`, 5);
+      this.once(`b${Math.floor(h)}`, `Guidi da più di due ore. ${stop ? `${stop.name} tra ${sayDist(stop.along - along)}` : 'Fai una pausa'}`, 5);
     }
     return out.sort((a, b) => +b.strong - +a.strong)[0] ?? null;
   }

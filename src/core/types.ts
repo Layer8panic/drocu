@@ -115,8 +115,8 @@ export interface Settings {
   muted: boolean;
   voice: string;
   rate: number;
-  /** tono della voce, 1 = naturale */
-  pitch: number;
+  /** parla anche col telefono in silenzioso */
+  loud: boolean;
   theme: 'auto' | 'day' | 'night';
   look: 'neon' | 'classic';
   northUp: boolean;

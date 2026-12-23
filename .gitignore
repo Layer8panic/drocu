@@ -5,3 +5,5 @@ public/data
 .env.local
 *.log
 .DS_Store
+public/italia
+public/voce/*/n

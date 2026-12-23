@@ -1,4 +1,6 @@
 /** Voce e suoni. Su iPhone si sbloccano solo dopo un tocco. */
+import { isWho, line } from './recorded.ts';
+
 let ctx: AudioContext | null = null;
 let spoke = false;
 
@@ -15,6 +17,11 @@ export function unlock() {
   } catch {
     /* niente audio */
   }
+}
+
+/** Al rientro nell'app l'audio di Safari resta interrotto finché non lo si riprende. */
+export function resume() {
+  if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
 }
 
 const TONES = { over: [[880, 0.12], [1320, 0.12]], alert: [[660, 0.1], [990, 0.14]], tutor: [[520, 0.1], [520, 0.1], [780, 0.14]], turn: [[740, 0.08]] } as const;
@@ -42,11 +49,11 @@ const has = typeof speechSynthesis !== 'undefined';
 /** Le voci "eloquence" sono quelle robotiche che Safari mette in cima all'elenco. */
 const robot = (v: SpeechSynthesisVoice) => /eloquence/i.test(v.voiceURI) || /^(eddy|flo|grandma|grandpa|nonn[ao]|reed|rocko|sandy|shelley)\b/i.test(v.name);
 const quality = (v: SpeechSynthesisVoice) => (robot(v) ? 3 : /premium/i.test(v.name + v.voiceURI) ? 0 : /enhanced|migliorat|natural/i.test(v.name + v.voiceURI) ? 1 : 2);
-/** Voci italiane, le migliori davanti. */
+/** Voci italiane del telefono, le migliori davanti. Alice non c'è: chi usa Drocu non la vuole. */
 export function voices(): SpeechSynthesisVoice[] {
   if (!has) return [];
-  const it = speechSynthesis.getVoices().filter((v) => /^it/i.test(v.lang));
-  return it.filter((v, i) => it.findIndex((x) => x.name === v.name) === i).sort((a, b) => quality(a) - quality(b) || +/^alice/i.test(a.name) - +/^alice/i.test(b.name) || a.name.localeCompare(b.name));
+  const it = speechSynthesis.getVoices().filter((v) => /^it/i.test(v.lang) && !/alice/i.test(v.name + v.voiceURI));
+  return it.filter((v, i) => it.findIndex((x) => x.name === v.name) === i).sort((a, b) => quality(a) - quality(b) || a.name.localeCompare(b.name));
 }
 
 interface Item { text: string; p: number; at: number }
@@ -55,13 +62,19 @@ let now: Item | null = null;
 /** la frase in corso va tenuta da parte: Safari altrimenti la butta via a metà e resta muto */
 let talking: SpeechSynthesisUtterance | null = null;
 let cut: (() => void) | null = null;
-export const voice = { uri: '', rate: 1, pitch: 1, muted: false };
+export const voice = { uri: 'sara', rate: 1, muted: false };
+
+/** Su iPhone l'audio dei siti tace con il tasto silenzioso: così parla lo stesso, come un navigatore vero. */
+export function loud(on: boolean) {
+  const a = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (a) a.type = on ? 'playback' : 'auto';
+}
 
 /** I messaggi vecchi scadono: una svolta detta in ritardo è peggio di una non detta. */
 const LIFE = 7000;
 
 export function say(text: string, p = 5) {
-  if (!has || voice.muted) return;
+  if (voice.muted) return;
   queue.push({ text, p, at: Date.now() });
   queue.sort((a, b) => b.p - a.p || a.at - b.at);
   queue = queue.slice(0, 3);
@@ -75,18 +88,48 @@ function pump() {
   const it = queue.shift();
   if (!it) return;
   now = it;
-  const u = new SpeechSynthesisUtterance(it.text);
-  u.lang = 'it-IT';
-  u.rate = voice.rate;
-  u.pitch = voice.pitch;
-  const v = voices();
-  // se l'elenco ha solo voci robotiche si lascia scegliere all'iPhone
-  u.voice = v.find((x) => x.voiceURI === voice.uri) ?? (v[0] && !robot(v[0]) ? v[0] : null);
   const done = () => {
     if (now !== it) return;
     now = talking = cut = null;
-    setTimeout(pump, 150);
+    setTimeout(pump, 120);
   };
+  cut = done;
+  if (!isWho(voice.uri) || !ctx) return phone(it, done);
+  void line(ctx, voice.uri, it.text).catch(() => null).then((list) => {
+    if (now !== it) return;
+    if (list) play(list, done);
+    else phone(it, done);
+  });
+}
+
+function play(list: AudioBuffer[], done: () => void) {
+  const c = ctx!;
+  if (c.state !== 'running') void c.resume();
+  let t = c.currentTime + 0.03;
+  const src = list.map((b) => {
+    const s = c.createBufferSource();
+    s.buffer = b;
+    s.connect(c.destination);
+    s.start(t);
+    t += b.duration + 0.03;
+    return s;
+  });
+  src[src.length - 1].onended = done;
+  cut = () => {
+    for (const s of src) s.stop();
+    done();
+  };
+  setTimeout(done, (t - c.currentTime) * 1000 + 1500);
+}
+
+/** Riserva: una voce del telefono. Se c'è solo Alice si resta in silenzio, parlano schermo e suoni. */
+function phone(it: Item, done: () => void) {
+  const v = voices(), pick = v.find((x) => x.voiceURI === voice.uri) ?? v[0];
+  if (!pick) return done();
+  const u = new SpeechSynthesisUtterance(it.text);
+  u.lang = 'it-IT';
+  u.rate = voice.rate;
+  u.voice = pick;
   cut = () => {
     speechSynthesis.cancel();
     done(); // Safari non sempre avvisa che ha smesso
@@ -100,6 +143,7 @@ function pump() {
 
 export function hush() {
   queue = [];
+  const c = cut;
   now = talking = cut = null;
-  if (has) speechSynthesis.cancel();
+  c?.();
 }

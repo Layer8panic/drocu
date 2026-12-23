@@ -2,10 +2,11 @@ import type { LL, Route, Settings, Span } from '../core/types.ts';
 import { cumulative, decode, encode, pointAt } from '../core/geo.ts';
 import type { ORoute, VEdge, VTrip } from '../core/parse.ts';
 import { parseEdges, parseOsrm, parseTrip, similar } from '../core/parse.ts';
-import { zonesOnRoute } from '../core/alerts.ts';
-import type { Zone } from '../core/alerts.ts';
+import { matchWay, zonesOnRoute } from '../core/alerts.ts';
+import type { Way, Zone } from '../core/alerts.ts';
 import { json, NetError } from './net.ts';
 import { loadZones } from './bundle.ts';
+import { italyWays } from './roads.ts';
 import { tomtomRoutes } from './traffic.ts';
 
 const VALHALLA = 'https://valhalla1.openstreetmap.de';
@@ -116,6 +117,27 @@ export async function replan(a: Ask, s: Settings, signal: AbortSignal): Promise<
 
 let small = false;
 
+/** Se Valhalla non risponde i limiti si leggono dai dati dentro l'app, un punto ogni 30 metri. */
+export async function italySpans(r: Pick<Route, 'pts' | 'cum'>, from: number, to: number): Promise<Span[] | null> {
+  const out: Span[] = [];
+  let hit = 0, n = 0, prev: Way | null = null;
+  for (let m = from; m < to; m += 30, n++) {
+    const p = pointAt(r.pts, r.cum, m), ways = await italyWays(p.at);
+    if (!ways) return null;
+    const w: Way | null = matchWay(p.at, p.heading, ways, prev)?.way ?? null;
+    if (w) hit++;
+    const x: Way | null = w ?? prev;
+    prev = x;
+    if (!x) continue;
+    const last = out[out.length - 1];
+    if (last && last.limit === x.limit && last.cls === x.cls && last.name === x.name) last.to = m + 30;
+    else out.push({ from: last ? last.to : from, to: m + 30, limit: x.limit, guess: x.guess, cls: x.cls, name: x.name });
+  }
+  if (!out.length || hit < n * 0.8) return null;
+  out[out.length - 1].to = to;
+  return out;
+}
+
 /** Limiti e tipo di strada veri per tutto il percorso, a pezzi. */
 export async function loadSpans(r: Route, s: Settings, signal: AbortSignal): Promise<Span[]> {
   const out: Span[] = [];
@@ -142,6 +164,11 @@ export async function loadSpans(r: Route, s: Settings, signal: AbortSignal): Pro
         // qualche rete blocca le richieste grandi: si passa a pezzi piccoli, che stanno in un indirizzo
         small = true;
         to = from;
+        continue;
+      }
+      const mine = await italySpans(r, from, to);
+      if (mine) {
+        out.push(...mine);
         continue;
       }
       out.push(...r.spans.filter((x) => x.to > from && x.from < to).map((x) => ({ ...x, from: Math.max(x.from, from), to: Math.min(x.to, to) })));

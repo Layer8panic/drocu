@@ -7,6 +7,7 @@ import type { Goal, Cat } from '../core/types.ts';
 import type { Place } from '../data/routing.ts';
 import type { Poi } from '../data/bundle.ts';
 import { fuelMeta, poisNear, poisOnRoute } from '../data/bundle.ts';
+import { warm } from '../data/italia.ts';
 import { favs, recents, search } from '../data/search.ts';
 import { weatherLine } from '../data/weather.ts';
 import { tomtomKey } from '../data/traffic.ts';
@@ -15,6 +16,24 @@ import * as N from '../nav/session.ts';
 import type { IconName } from './icons.tsx';
 import { CatIcon, Icon } from './icons.tsx';
 import { Btn, FUEL, Sheet } from './bits.tsx';
+
+/** Il consiglio per il pieno: sempre in vista, tocchi e ci vai. */
+export function Fill({ route }: { route?: boolean }) {
+  const f = S.fill.value;
+  if (!f) return null;
+  const row = (p: Poi, t: string) => {
+    const where = route ? `tra ${fmtDist(p.along - (S.view.value?.along ?? 0))}` : `a ${fmtDist(p.off)}`;
+    const save = p === f.best && f.saving >= 0.5 && <em>risparmi circa {it(f.saving, 2)} €</em>;
+    return (
+      <button type="button" class={`fill ${route ? 'slim' : ''}`} key={p.id} onClick={() => void (route ? N.detour(asPlace(p)) : N.go(asPlace(p)))}>
+        <span class="price">{it(p.value, 3)}<small>€</small></span>
+        <span class="grow"><b>{t}: {p.title}</b><small>{where}{save && <> · {save}</>}{!route && p.sub && ` · ${p.sub}`}</small></span>
+        <Icon n={route ? 'plus' : 'next'} size={18} />
+      </button>
+    );
+  };
+  return <>{row(f.best, route ? 'Pieno qui' : 'Pieno più conveniente')}{route && f.soon && row(f.soon, 'In riserva')}</>;
+}
 
 /* ------------------------------ schermata iniziale ------------------------------ */
 
@@ -33,6 +52,7 @@ export function Home({ open, setFav }: { open: () => void; setFav: (k: 'home' | 
       {park && <div class="banner"><Icon n="car" />{ask ? <><b class="grow">Tolgo il segno dell’auto?</b><button class="mini" onClick={() => S.setParked(null)}>Sì, togli</button><button class="mini" onClick={() => setAsk(false)}>No</button></> : <><button class="grow" onClick={() => void N.go({ title: 'La tua auto', sub: park.label, at: park.at }, { foot: true })}><b>Torna all’auto a piedi</b><small>lasciata alle {clock(park.t)}{here ? `, a ${fmtDist(dist(here, park.at))}` : ''}</small></button><Btn n="close" label="Dimentica l’auto" onClick={() => setAsk(true)} /></>}</div>}
       {(S.gps.value === 'denied' || S.gps.value === 'none') && <div class="banner warn"><Icon n="locate" /><span><b>Posizione spenta</b><small>Su iPhone: Impostazioni, App, Safari, Posizione, Consenti. Poi riapri Drocu.</small></span></div>}
       <button class="finder" onClick={open}><Icon n="search" /><span>Dove andiamo?</span></button>
+      <Fill />
       <div class="tiles">
         {usual && usual.title !== f.home?.title && usual.title !== f.work?.title && tile('clock', usual.title, 'di solito a quest’ora', () => void N.go(usual))}
         {tile('home', 'Casa', f.home?.title ?? 'Imposta', () => (f.home ? void N.go(f.home) : setFav('home')))}
@@ -51,7 +71,7 @@ export function Search({ title, onPick, onClose, allowHere }: { title: string; o
   const [near, setNear] = useState<'fuel' | 'ev' | null>(null);
   const [old, setOld] = useState(recents.all);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => (warm(), input.current?.focus()), []);
   useEffect(() => {
     if (q.trim().length < 3) {
       setList([]);
@@ -61,8 +81,8 @@ export function Search({ title, onPick, onClose, allowHere }: { title: string; o
     const c = new AbortController();
     const t = setTimeout(() => {
       setState('busy');
-      search(q.trim(), S.fix.peek(), c.signal).then((r) => (setList(r), setState(r.length ? '' : 'none')), () => !c.signal.aborted && setState('error'));
-    }, 320);
+      search(q.trim(), S.fix.peek(), c.signal, (l) => (setList(l), setState(''))).then((r) => c.signal.aborted || (setList(r), setState(r.length ? '' : 'none')), () => !c.signal.aborted && setState('error'));
+    }, 180);
     return () => (clearTimeout(t), c.abort());
   }, [q]);
   const here = S.fix.value;
@@ -207,6 +227,7 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
             {act && <div class="go">
               {S.warning.value && <p class={`wx lv${S.warning.value.level}`}><Icon n="flag" size={18} />Allerta {LEVEL[S.warning.value.level]} per {S.warning.value.risk}, zona {S.warning.value.zone} (Protezione Civile)</p>}
               {wx && <p class="wx"><Icon n="rain" size={18} />{wx}</p>}
+              {!act.foot && !demo && <Fill route />}
               {ev !== null && <p class="wx"><Icon n="bolt" size={18} />{ev > 5 ? `Arrivi con circa il ${Math.round(ev)}% di batteria` : 'Con questa carica non ci arrivi: aggiungi una colonnina'}</p>}
               <div class="btns">
                 {!act.foot && <button class="wide" onClick={onPois}><Icon n={s.vehicle === 'ev' ? 'bolt' : 'fuel'} />Soste</button>}

@@ -7,6 +7,8 @@ export type Gps = 'off' | 'wait' | 'ok' | 'weak' | 'lost' | 'denied' | 'none';
 export class Locator {
   private id: number | null = null;
   private last: Fix | null = null;
+  private heard = 0;
+  private beat: ReturnType<typeof setInterval> | null = null;
   private onFix: (f: Fix) => void;
   private onState: (s: Gps) => void;
   constructor(onFix: (f: Fix) => void, onState: (s: Gps) => void) {
@@ -15,8 +17,10 @@ export class Locator {
   }
   start() {
     if (this.id !== null) return;
+    this.beat ??= setInterval(() => this.check(), 4000);
     if (!('geolocation' in navigator)) return this.onState('none');
-    this.onState('wait');
+    if (!this.last) this.onState('wait');
+    this.heard = Date.now();
     this.id = navigator.geolocation.watchPosition((p) => this.push(p), (e) => {
       if (e.code === e.PERMISSION_DENIED) {
         this.stop();
@@ -24,11 +28,23 @@ export class Locator {
       } else if (!this.last || Date.now() - this.last.t > 6000) this.onState('lost');
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 });
   }
+  /** Su iPhone, dopo una telefonata o un'altra app, il GPS può smettere di parlare senza dirlo: lo si riaccende. */
+  private check() {
+    if (this.id === null || document.visibilityState !== 'visible' || Date.now() - this.heard < 12_000) return;
+    this.wake();
+  }
+  wake() {
+    if (this.id === null) return;
+    this.stop();
+    this.heard = Date.now();
+    this.start();
+  }
   stop() {
     if (this.id !== null) navigator.geolocation.clearWatch(this.id);
     this.id = null;
   }
   private push({ coords: c, timestamp }: GeolocationPosition) {
+    this.heard = Date.now();
     const p = { lat: c.latitude, lng: c.longitude };
     const l = this.last, dt = l ? (timestamp - l.t) / 1000 : 0;
     if (l && dt <= 0) return;

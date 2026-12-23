@@ -4,6 +4,7 @@ import type { Way } from '../core/alerts.ts';
 import { decode, move } from '../core/geo.ts';
 import { edgeClass, roadName } from '../core/parse.ts';
 import { GENERAL, parseMaxspeed } from '../core/limits.ts';
+import * as I from './italia.ts';
 import { json, load, store } from './net.ts';
 
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
@@ -12,6 +13,50 @@ const DAYS = 864e5;
 
 interface Osm { elements: { type: string; tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] }[] }
 type Packed = [name: string, cls: Way['cls'], limit: number | null, guess: 0 | 1, oneway: 0 | 1, pts: number[]];
+
+/** Riquadri dell'Italia inclusa nell'app, divisi in caselle da ~1 km per non scorrere una città intera a ogni secondo. */
+const CELL = 0.01;
+const italy = new Map<string, Promise<Map<string, Way[]> | null>>();
+const ready = new Map<string, Map<string, Way[]>>();
+const cell = (la: number, ln: number) => `${Math.floor(la / CELL)}:${Math.floor(ln / CELL)}`;
+function loadItaly(p: LL) {
+  const i = Math.floor(p.lat / I.LA), j = Math.floor(p.lng / I.LO), k = `${i}_${j}`;
+  if (!italy.has(k)) {
+    const t = I.roadTile(i, j).then((list) => {
+      if (!list) return null;
+      const g = new Map<string, Way[]>();
+      const ways = unpack(pack({ elements: list.map((w) => ({ type: 'way', tags: w.tags, geometry: w.pts.map((q) => ({ lat: q.lat, lon: q.lng })) })) }));
+      for (const w of ways) {
+        const seen = new Set<string>();
+        for (let n = 1; n < w.pts.length; n++) {
+          const a = w.pts[n - 1], b = w.pts[n], steps = Math.ceil(Math.max(Math.abs(a.lat - b.lat), Math.abs(a.lng - b.lng)) / (CELL / 2)) || 1;
+          for (let s = 0; s <= steps; s++) seen.add(cell(a.lat + ((b.lat - a.lat) * s) / steps, a.lng + ((b.lng - a.lng) * s) / steps));
+        }
+        for (const c of seen) g.set(c, [...(g.get(c) ?? []), w]);
+      }
+      ready.set(k, g);
+      return g;
+    });
+    t.catch(() => italy.delete(k));
+    italy.set(k, t);
+    if (italy.size > 9) {
+      const old = italy.keys().next().value!;
+      italy.delete(old);
+      ready.delete(old);
+    }
+  }
+  return italy.get(k)!;
+}
+function cellsNear(g: Map<string, Way[]>, p: LL): Way[] {
+  const out = new Set<Way>();
+  for (const a of [-0.004, 0.004]) for (const b of [-0.005, 0.005]) for (const w of g.get(cell(p.lat + a, p.lng + b)) ?? []) out.add(w);
+  return [...out];
+}
+/** Strade vicine a un punto, dai dati dell'app. null se lì non ci sono dati. */
+export async function italyWays(p: LL): Promise<Way[] | null> {
+  const g = await loadItaly(p).catch(() => null);
+  return g && cellsNear(g, p);
+}
 
 const mem = new Map<string, Way[]>();
 const busy = new Set<string>();
@@ -67,10 +112,27 @@ async function fetchTile(k: string): Promise<void> {
 
 /** Strade già pronte attorno a p; quelle che mancano (qui e davanti) si scaricano intanto. */
 export function waysAround(p: LL, heading: number | null, speed: number): Way[] {
+  const next = heading !== null ? move(p, Math.max(900, speed * 60), heading) : null;
+  const id = `${Math.floor(p.lat / I.LA)}_${Math.floor(p.lng / I.LO)}`;
+  const here = loadItaly(p);
+  if (next) void loadItaly(next).catch(() => {});
+  const g = ready.get(id);
+  if (g) {
+    const out = new Set(cellsNear(g, p));
+    if (heading !== null) for (let d = 700; d <= Math.max(900, speed * 60); d += 700) {
+      const q = move(p, d, heading), h = ready.get(`${Math.floor(q.lat / I.LA)}_${Math.floor(q.lng / I.LO)}`);
+      if (h) for (const w of cellsNear(h, q)) out.add(w);
+    }
+    return [...out];
+  }
+  // solo dove l'app non ha dati (estero, o prima che siano pubblicati) si chiede a Overpass
+  void here.then((x) => x ?? tiles(p, next), () => tiles(p, next));
+  return [p, next].flatMap((q) => (q ? mem.get(key(q)) ?? [] : []));
+}
+function tiles(p: LL, next: LL | null) {
   const want = [key(p)];
-  if (heading !== null) want.push(key(move(p, Math.max(900, speed * 60), heading)));
+  if (next) want.push(key(next));
   for (const k of want) void fetchTile(k);
-  return want.flatMap((k) => mem.get(k) ?? []);
 }
 
 interface Locate { edges?: { edge_info?: { names?: string[]; shape?: string; speed_limit?: number }; edge?: { classification?: { classification?: string }; access?: unknown } }[] | null }

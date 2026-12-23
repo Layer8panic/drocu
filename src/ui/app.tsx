@@ -22,6 +22,7 @@ let handle: MapHandle | null = null;
 useMap(() => handle);
 
 function MapBox() {
+  const [life, setLife] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let dead = false;
@@ -44,9 +45,16 @@ function MapBox() {
     return () => {
       dead = true;
       handle?.destroy();
+      handle = null;
     };
+  }, [life]);
+  useEffect(() => {
+    // iOS può liberare la memoria grafica quando cambi app: al rientro la mappa sarebbe nera, si rifà
+    const back = () => document.visibilityState === 'visible' && setTimeout(() => handle?.lost?.() && setLife((n) => n + 1), 1200);
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
   }, []);
-  return <><div class="map" ref={box} role="application" aria-label="Mappa" /><div class="haze" /></>;
+  return <><div key={life} class="map" ref={box} role="application" aria-label="Mappa" /><div class="haze" /></>;
 }
 
 export function App() {

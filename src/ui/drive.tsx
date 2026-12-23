@@ -54,6 +54,14 @@ const TipLine = ({ t }: { t: Tip }) => (
   <div class={`tip ${t.strong ? 'strong' : ''}`} role="status"><span class={t.dir === 'left' ? 'flip' : ''}><Icon n={t.hairpin ? 'hairpin' : TIP[t.kind]} size={t.dir ? 34 : 24} /></span><span class="grow"><b>{t.text}</b>{t.sub && <small>{t.sub}</small>}</span>{t.d !== undefined && <span class="num">{fmtDist(t.d)}</span>}</div>
 );
 
+/** Quando il distributore consigliato si avvicina: un tocco e ci passi. */
+function FillLine({ along }: { along: number }) {
+  const b = S.fill.value?.best, d = b ? b.along - along : -1;
+  const [no, setNo] = useState('');
+  if (!b || no === b.id || d < 150 || d > 6000 || S.trip.value?.stops.some((x) => x.at.lat === b.at.lat)) return null;
+  return <div class="tip fuel"><Icon n="fuel" size={24} /><span class="grow"><b>{it(b.value, 3)} € · {b.title}</b><small>il più conveniente, tra {fmtDist(d)}</small></span><button class="mini" onClick={() => void N.detour({ title: b.title, sub: b.sub, at: b.at })}>Vai</button><Btn n="close" label="Lascia stare" onClick={() => setNo(b.id)} /></div>;
+}
+
 export function TutorCard({ t }: { t: TutorView }) {
   return (
     <div class={`tutor ${t.over ? 'over' : ''}`}>
@@ -127,7 +135,7 @@ export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () =
       <div class="top" data-inset="top">
         {v.off || S.rerouting.value ? <div class="sign white wait"><b>{S.rerouting.value ? 'Ricalcolo il percorso…' : 'Sei fuori percorso'}</b></div> : <Sign v={v} />}
         {v.tutor ? <TutorCard t={v.tutor} /> : null}
-        {alert ? <AlertCard a={alert} d={alert.along - v.along} more={next.length - 1} /> : v.ask ? <Ask a={v.ask} /> : v.tip ? <TipLine t={v.tip} /> : null}
+        {alert ? <AlertCard a={alert} d={alert.along - v.along} more={next.length - 1} /> : v.ask ? <Ask a={v.ask} /> : v.tip?.strong ? <TipLine t={v.tip} /> : <><FillLine along={v.along} />{v.tip && <TipLine t={v.tip} />}</>}
         {v.fix.guess && <div class="note">Segnale GPS perso, posizione stimata</div>}
       </div>
       {!foot && !v.off && <Ribbon v={v} />}

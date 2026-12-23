@@ -7,6 +7,7 @@ import { favs } from '../data/search.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
 import { hereKey, tomtomKey } from '../data/traffic.ts';
+import { isWho, NAMES } from '../nav/recorded.ts';
 import { hush, say, unlock, voices } from '../nav/voice.ts';
 import { Icon } from './icons.tsx';
 import { CatBadge, FUEL, Seg, Sheet, Slide, Switch } from './bits.tsx';
@@ -53,7 +54,7 @@ function save(name: string, text: string) {
 }
 const day = (d: string) => d.split('-').reverse().join('/');
 
-const TRY = 'Tra 400 metri tieni la destra, direzione Bologna';
+const TRY = 'Tra 400 metri tieni la destra, direzione Bologna. Autovelox fisso tra 600 metri, limite 70';
 
 export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav: (k: 'home' | 'work') => void }) {
   const s = S.settings.value, set = S.set;
@@ -96,15 +97,11 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <Switch label="Copilota nelle curve" hint="Te le dice prima: curva stretta a destra, scendi a 40" on={s.rally} set={(rally) => set({ rally })} />
 
       <h3>Voce</h3>
-      {vs.length ? (
-        <div class="field"><b>Tocca una voce per sentirla e sceglierla</b><div class="picks" role="radiogroup" aria-label="Voce">
-          {[{ voiceURI: '', name: 'Automatica' }, ...vs].map((v) => <button key={v.voiceURI} type="button" role="radio" aria-checked={s.voice === v.voiceURI} onClick={() => (set({ voice: v.voiceURI }), unlock(), hush(), say(TRY, 9))}>{v.name.replace(/\s*\(Ital.*$/i, '')}</button>)}
-        </div></div>
-      ) : <p class="mute">Su questo dispositivo non trovo voci italiane.</p>}
-      <Slide label="Tono" value={s.pitch} min={0.6} max={1.5} step={0.05} show={(v) => (v < 0.95 ? 'più basso' : v > 1.05 ? 'più alto' : 'naturale')} set={(pitch) => set({ pitch })} />
-      <Slide label="Velocità" value={s.rate} min={0.8} max={1.4} step={0.05} show={(v) => `${it(v, 2)}×`} set={(rate) => set({ rate })} />
-      <button class="wide" onClick={() => (unlock(), say(TRY, 9))}><Icon n="sound" />Fammi sentire</button>
-      <p class="mute">Se non senti niente: togli il silenzioso, alza il volume mentre parla e controlla il Bluetooth dell’auto.</p>
+      <div class="field"><b>Tocca una voce per sentirla e sceglierla</b><div class="picks" role="radiogroup" aria-label="Voce">
+        {[...Object.entries(NAMES), ...vs.map((v) => [v.voiceURI, v.name.replace(/\s*\(Ital.*$/i, '')])].map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={s.voice === id} onClick={() => (set({ voice: id }), unlock(), hush(), say(TRY, 9))}>{name}</button>)}
+      </div></div>
+      {!isWho(s.voice) && <Slide label="Velocità" value={s.rate} min={0.8} max={1.4} step={0.05} show={(v) => `${it(v, 2)}×`} set={(rate) => set({ rate })} />}
+      <Switch label="Parla anche in silenzioso" hint="Mette in pausa la musica di altre app: spegnilo se la ascolti dal telefono" on={s.loud} set={(loud) => set({ loud })} />
 
       <h3>Mappa</h3>
       <Seg label="Stile" value={s.look} options={[['neon', 'Neon'], ['classic', 'Classico']]} set={(look) => set({ look })} />

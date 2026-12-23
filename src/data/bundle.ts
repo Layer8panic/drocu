@@ -1,6 +1,7 @@
 /** Dati preparati ogni notte da scripts/build-data.mjs e pubblicati insieme all'app. */
 import type { Alert, LL, Route, Settings } from '../core/types.ts';
 import { boxOf, dist, Grid, inside, pointAt, snap } from '../core/geo.ts';
+import { spanAt } from '../core/limits.ts';
 import type { Zone } from '../core/alerts.ts';
 
 const file = async <T>(name: string): Promise<T> => {
@@ -86,7 +87,13 @@ export async function poisOnRoute(kind: Poi['kind'], r: Route, s: Settings): Pro
   const out: Poi[] = [];
   for (const p of list) {
     const x = snap(p.at, r.pts, r.cum);
-    if (x && x.off <= (p.motorway ? 200 : max)) out.push({ ...p, along: x.along, off: x.off });
+    if (!x || x.off > (p.motorway ? 200 : max)) continue;
+    // dall'autostrada non si raggiunge il distributore del paese accanto, e viceversa
+    if (kind === 'fuel' && r.engine !== 'demo') {
+      const on = spanAt(r.spans, x.along)?.cls === 'motorway';
+      if (on !== !!p.motorway) continue;
+    }
+    out.push({ ...p, along: x.along, off: x.off });
   }
   return out.sort((a, b) => a.along - b.along);
 }

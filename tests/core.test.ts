@@ -10,6 +10,9 @@ import { Guide, timeAt } from '../src/core/guide.ts';
 import { curveNote, findCurves } from '../src/core/curves.ts';
 import { cumulative } from '../src/core/geo.ts';
 import { driveZoom, speedZoom } from '../src/core/camera.ts';
+import { bucket, fixed, split } from '../src/core/clips.ts';
+import { inStreets } from '../src/data/italia.ts';
+import { advise, sayPrice } from '../src/core/refuel.ts';
 import { sun } from '../src/core/sun.ts';
 import { best, metrics } from '../src/core/metrics.ts';
 import { demoRoute } from '../src/data/demo.ts';
@@ -17,7 +20,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, pitch: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, loud: true, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
@@ -243,4 +246,40 @@ test('zoom: si allarga con la velocità, si stringe alle manovre, senza scatti',
   assert.equal(driveZoom(36, 5000), driveZoom(36, null));
   assert.ok(driveZoom(36, 150) >= 17.3);
   for (let d = 900; d > 0; d -= 5) assert.ok(Math.abs(driveZoom(30, d) - driveZoom(30, d - 5)) < 0.06);
+});
+
+test('voce registrata: ogni frase della guida è coperta, i nomi sono riconosciuti', () => {
+  const r = demoRoute(), F = fixed();
+  const lines = [...drive(r, () => 100, { ...S, rally: true }).said, ...drive(r, () => 155).said, ...drive(mountain(500, [90, 50], 200, [-170, 18], 15, [80, 35], 250, [50, 130], [70, 45], 500), () => 65, { ...S, rally: true }).said].map((x) => x.text);
+  assert.ok(lines.length > 40);
+  for (const t of [...lines, 'Ricalcolo', 'Partiamo da Via Roma', 'Allerta rossa della Protezione Civile per frane e allagamenti', 'Attenzione, tra 300 metri entri in una zona a traffico limitato', 'Temporale tra 12 chilometri', 'Guidi da più di due ore. Fai una pausa'])
+    for (const p of split(t)) {
+      if (!p.name) assert.ok(F.has(p.key), `${t} → ${p.key}`);
+      else assert.match(p.key, /^(direzione|via|viale|piazza|corso|a \d|statale|provinciale|raccordo|largo|piazzale|ponte|lungarno|roma$|firenze$|barberino|strada )/, `${t} → ${p.key}`);
+    }
+  assert.deepEqual(split('Tra 300 metri svolta a destra in Via Roma, poi tieni la destra').map((p) => p.key), ['tra 300 metri', 'svolta a destra', 'via roma', 'poi tieni la destra']);
+  assert.deepEqual(split('Alla rotonda prendi la terza uscita per Via del Lago (provinciale 131)').map((p) => p.key), ['alla rotonda prendi la terza uscita', 'via del lago']);
+  assert.equal(bucket('via roma').length, 3);
+});
+
+test('ricerca dentro l’app: via, civico, abbreviazioni', () => {
+  const list = [['Via Roma', 4377200, 1125200, '12', 10, 10, '14/a', 20, 20], ['Via Romagna', 4377000, 1125000], ['Viale Europa', 4376000, 1124000]] as Parameters<typeof inStreets>[0];
+  const a = inStreets(list, ['via', 'roma', '12'], 'Firenze');
+  assert.equal(a[0].title, 'Via Roma 12');
+  assert.ok(a[0].exact && Math.abs(a[0].at.lat - 43.7721) < 1e-6);
+  assert.equal(inStreets(list, ['via', 'roma', '13'], 'Firenze')[0].title, 'Via Roma, vicino al 12');
+  assert.equal(inStreets(list, ['vle', 'europa'], 'Firenze')[0].title, 'Viale Europa');
+  assert.equal(inStreets(list, ['via', 'rom'], 'Firenze').length, 2);
+});
+
+test('pieno: conviene il prezzo basso, ma non se è troppo lontano', () => {
+  const p = (id: string, value: number, off: number, along: number) => ({ id, value, off, along, title: id });
+  const s = { vehicle: 'car' as const, consumption: 6 };
+  assert.equal(advise([p('vicino', 1.75, 100, 5000), p('economico', 1.65, 400, 40_000), p('caro', 1.9, 0, 9000)], s)!.best.id, 'economico');
+  assert.equal(advise([p('vicino', 1.7, 100, 0), p('lontano', 1.69, 6000, 0)], s)!.best.id, 'vicino');
+  const a = advise([p('vicino', 1.75, 100, 5000), p('economico', 1.65, 400, 40_000), p('passato', 1.4, 0, 100)], s, 1000)!;
+  assert.equal(a.soon!.id, 'vicino');
+  assert.ok(a.saving > 2);
+  assert.equal(sayPrice(1.689), 'un euro e 69 al litro');
+  for (const x of split('Distributore più economico tra 3 chilometri, un euro e 69 al litro')) assert.ok(fixed().has(x.key), x.key);
 });
