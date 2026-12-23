@@ -1,0 +1,66 @@
+name: Italia
+
+# Prepara i dati pesanti: strade con i limiti, vie, civici, paesi e i nomi detti dalla voce. Poi parte da sola la pubblicazione.
+on:
+  push:
+    branches: [main]
+    paths: [scripts/italia.py, scripts/voce.py, .github/workflows/italia.yml]
+  schedule:
+    - cron: '10 1 * * 1' # ogni lunedì notte
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: italia
+  cancel-in-progress: true
+
+jobs:
+  strade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install -q osmium shapely numpy
+      - name: Scarica e sfoltisce OpenStreetMap
+        run: |
+          curl -fsSL --retry 5 --retry-delay 30 -o italia.osm.pbf https://download.geofabrik.de/europe/italy-latest.osm.pbf
+          osmium tags-filter italia.osm.pbf w/highway n/place=city,town,village,suburb,hamlet r/boundary=administrative nw/addr:housenumber -o f.osm.pbf
+          rm italia.osm.pbf
+          ls -la f.osm.pbf
+      - run: python3 scripts/italia.py f.osm.pbf public/italia
+      - run: |
+          [ "$(ls public/italia/strade | wc -l)" -gt 1000 ] && [ "$(ls public/italia/vie | wc -l)" -gt 6000 ]
+          du -sm public/italia/*
+      - uses: actions/cache/save@v4
+        with:
+          path: public/italia
+          key: italia-${{ github.run_id }}
+
+  nomi:
+    needs: strade
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/italia
+          key: italia-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/*/n
+          key: nomi-${{ github.run_id }}
+          restore-keys: nomi-
+      - run: sudo apt-get update -q && sudo apt-get install -yq espeak-ng ffmpeg && pip install -q onnxruntime numpy
+      - run: curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj
+      - name: Incide i nomi più usati, da dove era rimasto
+        run: |
+          head -20000 public/italia/nomi.txt > nomi.txt
+          python3 scripts/voce.py nomi kokoro-multi-lang-v1_0 nomi.txt public/voce ${{ github.event_name == 'push' && 50 || 170 }}
+          du -sm public/voce
+      - uses: actions/cache/save@v4
+        with:
+          path: public/voce/*/n
+          key: nomi-${{ github.run_id }}
