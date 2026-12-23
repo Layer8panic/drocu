@@ -1,33 +1,26 @@
 {
   "name": "drocu",
   "private": true,
-  "version": "1.0.0",
-  "description": "Meta-navigatore web mobile-first: percorso, traffico, limiti e segnalazioni stradali da più fonti in un'unica PWA.",
+  "version": "2.0.0",
+  "description": "Navigatore web italiano: percorso, limiti reali, autovelox, Tutor, ZTL e prezzi carburante.",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit"
+    "data": "node scripts/build-data.mjs",
+    "test": "node --test tests/*.test.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "maplibre-gl": "^4.7.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "leaflet": "^1.9.4",
-    "lucide-react": "^0.468.0",
-    "framer-motion": "^11.11.17"
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "maplibre-gl": "^6.23.1",
+    "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.15",
-    "typescript": "~5.6.3",
-    "vite": "^5.4.11",
-    "vite-plugin-pwa": "^0.21.1",
-    "@types/leaflet": "^1.9.14"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

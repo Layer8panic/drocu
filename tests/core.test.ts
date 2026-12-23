@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Alert, Fix, Route, Settings } from '../src/core/types.ts';
+import { angle, bearing, decode, dist, encode, inside, move, pointAt, snap } from '../src/core/geo.ts';
+import { dedupe, matchWay, onRoute, sections, Tutor, zonesOnRoute } from '../src/core/alerts.ts';
+import { effective, parseMaxspeed } from '../src/core/limits.ts';
+import { instruction, sayDist, sayRoad } from '../src/core/format.ts';
+import { edgeClass, parseEdges, roadName, similar } from '../src/core/parse.ts';
+import { Guide, timeAt } from '../src/core/guide.ts';
+import { sun } from '../src/core/sun.ts';
+import { best, metrics } from '../src/core/metrics.ts';
+import { demoRoute } from '../src/data/demo.ts';
+
+const FI = { lat: 43.7731, lng: 11.2558 };
+const S: Settings = {
+  vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, theme: 'auto', northUp: false, keys: { tomtom: '', here: '' },
+};
+const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
+
+/** Percorre tutto il percorso alla velocità chiesta e registra voce e viste. */
+function drive(r: Route, kmh: (along: number) => number, s = S, dt = 1) {
+  const said: { text: string; at: number }[] = [], beeps: string[] = [], reroutes: number[] = [];
+  let along = 0, t = 1e12;
+  const g = new Guide(r, s, { say: (text) => said.push({ text, at: along }), beep: (k) => beeps.push(k), reroute: () => reroutes.push(along) });
+  const views = [];
+  while (along < r.dist) {
+    const v = kmh(along) / 3.6;
+    const p = pointAt(r.pts, r.cum, along);
+    // rumore GPS realistico, ripetibile
+    const n = move(p.at, 5 * Math.abs(Math.sin(along)), (along * 37) % 360);
+    const fix: Fix = { ...n, speed: v, heading: p.heading, acc: 6, t };
+    views.push(g.update(fix));
+    along += v * dt;
+    t += dt * 1000;
+  }
+  return { said, beeps, reroutes, views, g };
+}
+
+test('geometria di base', () => {
+  assert.ok(Math.abs(dist(FI, move(FI, 1000, 90)) - 1000) < 2);
+  assert.ok(Math.abs(bearing(FI, move(FI, 500, 135)) - 135) < 0.5);
+  assert.equal(angle(350, 10), 20);
+  const line = [FI, move(FI, 300, 40), move(FI, 900, 60)];
+  decode(encode(line)).forEach((p, i) => assert.ok(dist(p, line[i]) < 0.2));
+  const sq = [move(FI, 100, 0), move(FI, 100, 90), move(FI, 100, 180), move(FI, 100, 270)];
+  assert.ok(inside(FI, sq));
+  assert.ok(!inside(move(FI, 200, 45), sq));
+});
+
+test('aggancio: andata e ritorno sulla stessa strada non si confondono', () => {
+  const far = move(FI, 2000, 90);
+  const pts = [FI, far, move(far, 12, 0), move(FI, 12, 0)];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  const p = move(move(FI, 1000, 90), 6, 0);
+  assert.ok(Math.abs(snap(p, pts, cum, undefined, 90)!.along - 1000) < 5);
+  assert.ok(snap(p, pts, cum, undefined, 270)!.along > 2900);
+});
+
+test('percorso di prova: manovre, corsie e rotonde', () => {
+  const r = demoRoute();
+  assert.ok(Math.abs(r.dist - 31_900) < 200);
+  assert.ok(r.toll);
+  assert.equal(r.steps.at(-1)!.kind, 'arrive');
+  assert.ok(r.steps.every((s, i, a) => !i || s.along >= a[i - 1].along));
+  const a1 = r.steps.find((s) => s.lanes)!;
+  assert.deepEqual(a1.lanes!.map((l) => l.on), [false, false, true]);
+  assert.match(instruction(a1), /Prendi l’uscita, direzione Bologna, Roma/);
+  const round = r.steps.find((s) => s.kind === 'round' && s.exit === 3)!;
+  assert.match(instruction(round, true), /terza uscita/);
+  assert.ok(round.angle !== undefined);
+});
+
+test('voce: testi che si possono dire', () => {
+  assert.equal(sayDist(1000), 'un chilometro');
+  assert.equal(sayDist(1500), '1 virgola 5 chilometri');
+  assert.equal(sayDist(430), '450 metri');
+  assert.equal(sayRoad('Via del Lago (SP131)'), 'Via del Lago (provinciale 131)');
+  assert.deepEqual(roadName(['A1', 'E 35', 'Autostrada del Sole']), { road: 'A1', ref: 'A1' });
+});
+
+test('limiti: veicolo, neopatentato, pioggia', () => {
+  assert.equal(effective(130, 'motorway', S), 130);
+  assert.equal(effective(130, 'motorway', S, true), 110);
+  assert.equal(effective(130, 'motorway', { ...S, newDriver: true }), 100);
+  assert.equal(effective(110, 'trunk', { ...S, newDriver: true }), 90);
+  assert.equal(effective(130, 'motorway', { ...S, vehicle: 'truck' }), 80);
+  assert.equal(effective(50, 'urban', { ...S, newDriver: true }, true), 50);
+  assert.equal(parseMaxspeed('IT:rural'), 90);
+  assert.equal(parseMaxspeed('signals'), null);
+});
+
+test('attributi strada da Valhalla (risposta reale A11 → A1)', () => {
+  const spans = parseEdges([
+    { speed_limit: 100, road_class: 'motorway', names: ['A11', 'Autostrada Firenze-Mare'], use: 'road', density: 8, begin_shape_index: 0, end_shape_index: 1 },
+    { speed_limit: 100, road_class: 'motorway', names: ['A11'], use: 'road', density: 8, begin_shape_index: 1, end_shape_index: 2 },
+    { speed_limit: 60, road_class: 'motorway', use: 'ramp', density: 7, begin_shape_index: 2, end_shape_index: 3 },
+    { road_class: 'motorway', use: 'ramp', density: 7, begin_shape_index: 3, end_shape_index: 4 },
+  ], [0, 500, 900, 1200, 1300]);
+  assert.deepEqual(spans.map((s) => [s.from, s.to, s.limit, s.guess]), [[0, 900, 100, false], [900, 1200, 60, false], [1200, 1300, null, true]]);
+  assert.equal(edgeClass({ road_class: 'secondary', density: 9, begin_shape_index: 0, end_shape_index: 0 }), 'urban');
+});
+
+test('doppioni fusi, sensi opposti no', () => {
+  const l = dedupe([alert({ heading: 10, limit: 90 }), alert({ id: 'b', at: move(FI, 40, 0), heading: 20, limit: 70, sources: ['user'] }), alert({ id: 'c', heading: 190 })]);
+  assert.equal(l.length, 2);
+  assert.equal(l[0].limit, 70);
+  assert.deepEqual(l[0].sources, ['osm', 'user']);
+});
+
+test('avvisi sul percorso: niente carreggiata opposta, niente Tutor a metà', () => {
+  const r = demoRoute();
+  assert.equal(r.alerts.filter((a) => a.cat === 'fixed_camera').length, 1);
+  assert.equal(sections(r.alerts).length, 1);
+  const only = onRoute([alert({ cat: 'tutor_start', at: pointAt(r.pts, r.cum, 12_000).at, section: 'x' })], r);
+  assert.equal(only.length, 0);
+});
+
+test('Tutor: media e velocità per rientrare', () => {
+  const t = new Tutor();
+  const s = [{ id: 'a', from: 1000, to: 11_000, limit: 130 }];
+  assert.equal(t.update(s, 900, 0, (n) => n), null);
+  t.update(s, 1000, 0, (n) => n);
+  const v = t.update(s, 6000, 120_000, (n) => n)!; // 5 km in 2 minuti = 150 km/h
+  assert.equal(Math.round(v.avg), 150);
+  assert.ok(v.over);
+  assert.ok(Math.abs(v.max! - 114.7) < 1);
+  assert.equal(t.update(s, 11_050, 200_000, (n) => n), null);
+});
+
+test('ZTL: attraversarla conta, sfiorarla no', () => {
+  const r = demoRoute();
+  const c = pointAt(r.pts, r.cum, 5000);
+  const ring = [45, 135, 225, 315].map((b) => move(c.at, 250, b));
+  assert.equal(zonesOnRoute([{ name: 'ZTL', hours: '', ring }], r).length, 1);
+  const away = [45, 135, 225, 315].map((b) => move(move(c.at, 600, c.heading + 90), 250, b));
+  assert.equal(zonesOnRoute([{ name: 'ZTL', hours: '', ring: away }], r).length, 0);
+});
+
+test('guida completa ai limiti: ogni cosa detta una volta, al momento giusto', () => {
+  const r = demoRoute();
+  const { said, beeps, reroutes, views } = drive(r, (m) => r.spans.find((s) => m >= s.from && m < s.to)!.limit!);
+  const texts = said.map((s) => s.text);
+  assert.equal(reroutes.length, 0);
+  assert.equal(beeps.filter((b) => b === 'over').length, 0);
+  assert.equal(new Set(said.map((s) => `${s.text}${Math.round(s.at / 200)}`)).size, said.length, 'ripetizioni ravvicinate');
+  for (const w of [/Semaforo con telecamera/, /Autovelox fisso/, /inizia il Tutor/, /Sei nel Tutor/, /Fine del Tutor/, /Autovelox mobile/, /Sei arrivato/]) assert.ok(texts.some((t) => w.test(t)), String(w));
+  assert.ok(!texts.some((t) => /Rallenta, (?!lavori)|Media \d/.test(t)), texts.filter((t) => /Rallenta|Media/.test(t)).join(' / '));
+  const cam = r.alerts.find((a) => a.cat === 'fixed_camera')!;
+  const at = said.find((s) => /Autovelox fisso/.test(s.text))!.at;
+  assert.ok(cam.along - at > 250 && cam.along - at < 1200);
+  // il tempo rimanente scende sempre e finisce a zero
+  assert.ok(views.every((v, i) => !i || v.leftS <= views[i - 1].leftS + 3));
+  assert.ok(views.at(-1)!.arrived);
+});
+
+test('guida troppo veloce: allarme, richiamo sull’autovelox e media Tutor', () => {
+  const r = demoRoute();
+  const { said, beeps } = drive(r, (m) => r.spans.find((s) => m >= s.from && m < s.to)!.limit! + 20);
+  assert.ok(beeps.includes('over'));
+  assert.ok(said.some((s) => /Rallenta, autovelox/.test(s.text)));
+  assert.ok(said.some((s) => /^Media 1\d\d, scendi a/.test(s.text)));
+});
+
+test('fuori percorso: ricalcola dopo tre posizioni, non per un salto del GPS', () => {
+  const r = demoRoute();
+  let n = 0;
+  const g = new Guide(r, S, { say() {}, beep() {}, reroute: () => n++ });
+  const p = pointAt(r.pts, r.cum, 8000);
+  const fix = (off: number, i: number): Fix => ({ ...move(p.at, off, p.heading + 90), speed: 20, heading: p.heading, acc: 8, t: 1e12 + i * 1000 });
+  g.update(fix(0, 0));
+  g.update(fix(120, 1));
+  g.update(fix(2, 2));
+  assert.equal(n, 0);
+  for (let i = 3; i < 6; i++) g.update(fix(120, i));
+  assert.equal(n, 1);
+});
+
+test('tempi: il minutaggio segue le manovre', () => {
+  const r = demoRoute();
+  assert.equal(Math.round(timeAt(r, 0)), 0);
+  assert.ok(Math.abs(timeAt(r, r.dist) - r.time) < 2);
+});
+
+test('guida libera: sceglie la strada nel senso giusto', () => {
+  const a = { name: 'A1', cls: 'motorway' as const, limit: 130, guess: false, oneway: true, pts: [FI, move(FI, 500, 0)] };
+  const b = { name: 'SP8', cls: 'secondary' as const, limit: 70, guess: false, oneway: false, pts: [move(FI, 15, 90), move(move(FI, 15, 90), 500, 0)] };
+  const p = move(move(FI, 200, 0), 5, 90);
+  assert.equal(matchWay(p, 2, [a, b])!.way, a);
+  assert.equal(matchWay(p, 180, [a, b])!.way, b);
+});
+
+test('sole: mezzogiorno a sud, notte sotto l’orizzonte', () => {
+  const noon = sun(Date.UTC(2026, 5, 21, 11, 15), FI);
+  assert.ok(Math.abs(noon.az - 180) < 6 && noon.el > 68);
+  assert.ok(sun(Date.UTC(2026, 11, 21, 23), FI).el < -40);
+});
+
+test('criteri: una ZTL fa perdere il percorso, similar riconosce i gemelli', () => {
+  const a = demoRoute();
+  const b = { ...demoRoute(), ztl: ['ZTL'], time: a.time - 300 };
+  assert.equal(best([b, a], 'fast', S, 1.8), a);
+  assert.ok(similar(a, b));
+  const m = metrics(a, S, 1.8);
+  assert.ok(m.use > 1.2 && m.use < 3 && m.cost > 2);
+});

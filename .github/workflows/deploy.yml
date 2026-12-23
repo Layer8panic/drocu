@@ -1,8 +1,10 @@
-name: Deploy Drocu su GitHub Pages
+name: Pubblica Drocu
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '20 7 * * *' # ogni mattina: prezzi, autovelox, ZTL freschi
   workflow_dispatch:
 
 permissions:
@@ -18,45 +20,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      - name: Installa dipendenze
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
-
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Dati (autovelox, ZTL, aree, colonnine, carburanti)
+        run: npm run data
+        timeout-minutes: 40
       - name: Build
         env:
-          # Tutti opzionali: se il secret non esiste la variabile resta vuota
-          # e l'app usa le fonti gratuite + i dati demo.
+          # facoltative: finiscono nel codice pubblico, vanno limitate al dominio nel pannello del fornitore
           VITE_TOMTOM_KEY: ${{ secrets.VITE_TOMTOM_KEY }}
           VITE_HERE_KEY: ${{ secrets.VITE_HERE_KEY }}
-          VITE_ORS_KEY: ${{ secrets.VITE_ORS_KEY }}
         run: npm run build
-
-      - name: Pagina 404 di riserva
-        run: cp dist/index.html dist/404.html
-
-      # Se Pages è impostato su "Deploy from a branch" servirebbe il sorgente non compilato
-      # (pagina bianca). Qui lo si passa a "GitHub Actions"; se il token non può, si prosegue.
-      - name: Imposta Pages su GitHub Actions
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -X PUT "repos/${{ github.repository }}/pages" -f build_type=workflow \
-            || gh api -X POST "repos/${{ github.repository }}/pages" -f build_type=workflow \
-            || echo "::warning::Imposta a mano Settings > Pages > Source = GitHub Actions"
-
-      - name: Configura Pages
-        uses: actions/configure-pages@v5
-
-      - name: Carica artefatto
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
@@ -67,6 +48,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy su GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4
