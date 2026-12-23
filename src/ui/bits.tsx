@@ -2,8 +2,22 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Cat, Settings } from '../core/types.ts';
 import { CAT } from '../core/format.ts';
+import * as S from '../nav/state.ts';
 import type { IconName } from './icons.tsx';
 import { CatIcon, Icon } from './icons.tsx';
+
+/** Altitudine e temperatura nel punto in cui sei. */
+export function HereChip() {
+  const { alt, temp } = S.here.value;
+  if (alt === null && temp === null) return null;
+  const cold = temp !== null && temp <= 3;
+  return (
+    <div class={`here ${cold ? 'cold' : ''}`}>
+      {alt !== null && <span aria-label="Altitudine"><Icon n="peak" size={18} />{Math.round(alt)} m</span>}
+      {temp !== null && <span aria-label="Temperatura"><Icon n={cold ? 'flake' : 'temp'} size={18} />{Math.round(temp) || 0}°</span>}
+    </div>
+  );
+}
 
 export function Btn({ n, label, onClick, tone, big }: { n: IconName; label: string; onClick: () => void; tone?: 'gold' | 'red' | 'plain'; big?: boolean }) {
   return <button type="button" class={`round ${tone ?? ''} ${big ? 'big' : ''}`} onClick={onClick} aria-label={label}><Icon n={n} size={big ? 28 : 23} /></button>;

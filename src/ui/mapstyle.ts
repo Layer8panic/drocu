@@ -125,7 +125,7 @@ export function neonStyle(): StyleSpecification {
       { id: 'plots', type: 'line', ...src, 'source-layer': 'building', minzoom: 14, paint: { 'line-color': '#ff2f5f', 'line-width': w(14, 0.4, 18, 1.8), 'line-opacity': 0.7 } },
       {
         id: 'houses', type: 'fill-extrusion', ...src, 'source-layer': 'building', minzoom: 14.5,
-        paint: { 'fill-extrusion-pattern': e(['step', h, 'holo-low', 18, 'holo-high']), 'fill-extrusion-height': e(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, h]), 'fill-extrusion-base': e(['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': 0.82 },
+        paint: { 'fill-extrusion-pattern': e(['step', h, 'holo-low', 18, 'holo-high']), 'fill-extrusion-height': e(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['*', h, 1.35]]), 'fill-extrusion-base': e(['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': 0.82 },
       },
       { id: 'river-name', type: 'symbol', ...src, 'source-layer': 'waterway', minzoom: 13, layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': 12, 'text-letter-spacing': 0.12 }, paint: txt('#3cc3df') },
       { id: 'road-name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 13, filter: cls('minor', 'service', 'tertiary', 'secondary', 'primary', 'trunk'), layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': e(['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15]), 'text-letter-spacing': 0.06, 'text-max-angle': 32, 'symbol-spacing': 340 }, paint: txt('#8df3ff') },

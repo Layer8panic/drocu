@@ -1,6 +1,8 @@
 // Prepara i dati statici che l'app si porta dietro (gira su GitHub Actions ogni notte).
 // Se una fonte non risponde si tiene l'ultima versione già pubblicata sul sito.
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 
 const OUT = process.env.OUT ?? 'public/data';
 const LIVE = process.env.LIVE_URL ?? 'https://layer8panic.github.io/drocu/data';
@@ -205,7 +207,36 @@ export function fuel(anag, prices, now = Date.now()) {
   return { cells, n };
 }
 
+/** Righe [livello 1-3, rischio, zona, anello] delle sole zone in allerta. */
+export function warnings(geo) {
+  const LV = { GIALLA: 1, ARANCIONE: 2, ROSSA: 3 };
+  const RISK = { 'Per rischio temporali': 'temporali', 'Per rischio idrogeologico': 'frane e allagamenti', 'Per rischio idraulico': 'piena dei fiumi' };
+  return geo.features.flatMap(({ properties: p, geometry: g }) => {
+    const [level, risk] = Object.entries(RISK).map(([k, name]) => [LV[/ALLERTA (\w+)/.exec(p[k] ?? '')?.[1]] ?? 0, name]).sort((a, b) => b[0] - a[0])[0];
+    if (!level) return [];
+    return (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(([ring]) => [level, risk, p['Nome zona'], thin(ring.map(([lon, lat]) => ({ lat, lon })), 120).slice(0, -1).flatMap((x) => [e5(x.lat), e5(x.lon)])]);
+  });
+}
+
 const JOBS = {
+  // bollettino della Protezione Civile (CC-BY 4.0): esce ogni giorno verso le 15 e copre oggi e domani
+  'allerte.json': async () => {
+    const repo = 'pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica';
+    const dir = await mkdtemp(`${tmpdir()}/dpc-`);
+    const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64e6, timeout: 180_000 });
+    git('clone', '-q', '--depth', '1', '--filter=blob:none', '--no-checkout', `https://github.com/${repo}.git`, dir);
+    const last = git('-C', dir, 'ls-tree', '--name-only', 'HEAD', 'files/geojson/').split('\n').map((x) => /(\d{8})_\d{4}_today\.json$/.exec(x)).filter(Boolean).sort((a, b) => (a[0] < b[0] ? -1 : 1)).at(-1);
+    await rm(dir, { recursive: true, force: true });
+    const d = Date.UTC(+last[1].slice(0, 4), +last[1].slice(4, 6) - 1, +last[1].slice(6));
+    if (Date.now() - d > 3 * 864e5) throw new Error(`bollettino fermo al ${last[1]}`);
+    const days = {};
+    for (const [i, k] of ['today', 'tomorrow'].entries()) {
+      const geo = await (await get(`https://raw.githubusercontent.com/${repo}/master/files/geojson/${last[0].replace('today', k)}`)).json();
+      days[new Date(d + i * 864e5).toISOString().slice(0, 10)] = warnings(geo);
+    }
+    console.log('  zone in allerta:', Object.entries(days).map(([k, v]) => `${k} ${v.length}`).join(', '));
+    return save('allerte.json', { at: new Date(d).toISOString().slice(0, 10), days });
+  },
   'cameras.json': async () => {
     const c = cameras(await overpass(`[out:json][timeout:200];${IT}(node["highway"="speed_camera"](area.it);relation["type"="enforcement"](area.it););out body;>;out skel qt;`));
     if (c.length < 500) throw new Error(`solo ${c.length} postazioni`);
@@ -256,6 +287,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await mkdir(OUT, { recursive: true });
   let bad = 0;
   for (const [name, job] of Object.entries(JOBS)) {
+    if (process.argv[2] && process.argv[2] !== name) continue;
     console.log(name);
     try {
       console.log('  ok,', Math.round((await job()) / 1024), 'KB');

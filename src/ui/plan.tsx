@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Route } from '../core/types.ts';
 import { best, metrics } from '../core/metrics.ts';
-import { CAT, clock, fmtDist, fmtTime, GOAL, it } from '../core/format.ts';
+import { CAT, clock, fmtDist, fmtTime, GOAL, it, LEVEL } from '../core/format.ts';
 import { dist } from '../core/geo.ts';
 import type { Goal, Cat } from '../core/types.ts';
 import type { Place } from '../data/routing.ts';
@@ -205,6 +205,7 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
               {act && !act.foot && !demo && !S.more.value && act.delay === null && !tomtomKey(s) && <p class="mute">Tempi senza traffico: per averlo serve una chiave gratuita, la trovi spiegata nelle impostazioni.</p>}
             </div>
             {act && <div class="go">
+              {S.warning.value && <p class={`wx lv${S.warning.value.level}`}><Icon n="flag" size={18} />Allerta {LEVEL[S.warning.value.level]} per {S.warning.value.risk}, zona {S.warning.value.zone} (Protezione Civile)</p>}
               {wx && <p class="wx"><Icon n="rain" size={18} />{wx}</p>}
               {ev !== null && <p class="wx"><Icon n="bolt" size={18} />{ev > 5 ? `Arrivi con circa il ${Math.round(ev)}% di batteria` : 'Con questa carica non ci arrivi: aggiungi una colonnina'}</p>}
               <div class="btns">

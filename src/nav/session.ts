@@ -7,11 +7,12 @@ import { dist, pointAt } from '../core/geo.ts';
 import { effective, spanAt } from '../core/limits.ts';
 import { Guide } from '../core/guide.ts';
 import { best } from '../core/metrics.ts';
-import { CAT, sayDist } from '../core/format.ts';
-import { loadCameras, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
+import { CAT, LEVEL, sayDist } from '../core/format.ts';
+import { warningOn, loadCameras, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
 import { loadClimb, loadSpans, plan, replan } from '../data/routing.ts';
 import type { Place } from '../data/routing.ts';
 import { hereKey, incidents, tomtomKey } from '../data/traffic.ts';
+import { HereWatch } from '../data/here.ts';
 import { weatherOn } from '../data/weather.ts';
 import { waysAround, wayHere } from '../data/roads.ts';
 import { dismiss, report, reports, visible } from '../data/reports.ts';
@@ -40,6 +41,11 @@ S.settings.subscribe((s) => {
   voice.muted = s.muted;
   guide?.configure(s);
 });
+
+const spot = new HereWatch((h) => (S.here.value = h));
+setInterval(spot.again, 60_000);
+S.fix.subscribe((f) => f && S.mode.peek() !== 'sim' && spot.update(f));
+S.view.subscribe((v) => v && S.mode.peek() === 'sim' && spot.update(v.fix));
 
 export const locate = () => locator.start();
 let compassOn = false;
@@ -180,8 +186,10 @@ S.activeId.subscribe((id) => {
   wxFor = id;
   S.weather.value = [];
   S.pois.value = [];
+  S.warning.value = null;
   const r = S.active.peek();
   if (!r || r.foot) return;
+  if (r.engine !== 'demo') warningOn(r).then((w) => S.activeId.peek() === id && (S.warning.value = w), () => {});
   weatherOn(r, 0, job.signal).then((w) => S.activeId.peek() === id && ((S.weather.value = w), guide && (guide.weather = w)), () => {});
   void refreshLive();
 });
@@ -245,6 +253,8 @@ export function start() {
   local.set('drocu2.resume', { trip: S.trip.peek(), t: Date.now() });
   const first = r.steps[0]?.road;
   say(r.foot ? 'Andiamo a piedi' : first ? `Partiamo da ${first}` : 'Partiamo', 5);
+  const w = S.warning.peek();
+  if (w && w.level > 1) say(`Allerta ${LEVEL[w.level]} della Protezione Civile per ${w.risk}`, 6);
   const f = S.fix.peek();
   if (f) S.view.value = guide!.update(f);
   timers.push(setInterval(coast, 1000), setInterval(() => (void refreshLive(), void retrySpans()), 60_000), setInterval(() => {

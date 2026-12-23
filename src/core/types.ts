@@ -89,6 +89,9 @@ export interface Fix extends LL {
   heading: number | null;
   acc: number;
   t: number;
+  /** metri, dal GPS */
+  alt?: number;
+  altAcc?: number;
   /** posizione stimata (galleria, segnale perso) */
   guess?: boolean;
 }
@@ -115,6 +118,7 @@ export interface Settings {
   theme: 'auto' | 'day' | 'night';
   look: 'neon' | 'classic';
   northUp: boolean;
+  view3d: boolean;
   keys: { tomtom: string; here: string };
 }
 export type Goal = 'fast' | 'short' | 'eco' | 'easy' | 'safe' | 'smooth';

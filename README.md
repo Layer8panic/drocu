@@ -12,6 +12,8 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 - Avvisa di autovelox, Tutor, semafori con telecamera, solo nel tuo senso di marcia. Nel Tutor calcola la tua media e a quanto scendere per rientrare.
 - Trova il distributore meno caro lungo la strada, con i prezzi comunicati al Ministero.
 - Funziona anche senza destinazione: basta muoversi.
+- Mappa in 3D: due dita per ruotarla e inclinarla. Lo zoom segue la velocità e si stringe alle svolte.
+- Copilota nelle curve (dalle impostazioni): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
 - Segue il percorso in galleria quando il GPS sparisce, e lo dice.
 - Colori dei cartelli veri: verde in autostrada, blu fuori città, bianco in centro.
 
@@ -23,7 +25,9 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 | Prezzi carburanti | MIMIT, open data IODL 2.0 | ogni mattina, dentro l'app |
 | Percorsi, manovre, corsie, limiti, salite | Valhalla (FOSSGIS); OSRM di riserva | sul momento |
 | Limiti senza destinazione | Overpass, poi Valhalla | sul momento, poi 30 giorni sul telefono |
-| Meteo lungo la strada | Open-Meteo | sul momento |
+| Meteo lungo la strada, temperatura dove sei | Open-Meteo; MET Norway di riserva | sul momento |
+| Altitudine | GPS dell'iPhone; quota del terreno da Valhalla negli altri casi | sul momento |
+| Allerte temporali, frane, piene | Protezione Civile, CC-BY 4.0 | due volte al giorno, dentro l'app |
 | Traffico, incidenti, lavori | TomTom o HERE | solo con una chiave gratuita, dalle impostazioni |
 
 Le fonti simulate della prima versione (Waze, Google, Coyote, Radarbot…) non ci sono più: quelle app non offrono dati a un sito, e un autovelox inventato è peggio di nessun autovelox. Gli avvisi di esempio esistono solo nella prova da fermo.

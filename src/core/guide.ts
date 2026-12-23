@@ -2,7 +2,7 @@ import type { Fix, LL, Route, RouteAlert, Settings, Step } from './types.ts';
 import type { TutorView, Section } from './alerts.ts';
 import { Tutor, sections, TEMPORARY } from './alerts.ts';
 import type { Curve } from './curves.ts';
-import { findCurves, paceNote } from './curves.ts';
+import { curveName, curveNote, curveShape, findCurves, mustSlow, noticeAt } from './curves.ts';
 import type { Snap } from './geo.ts';
 import { angle, snap } from './geo.ts';
 import { effective, spanAt } from './limits.ts';
@@ -12,7 +12,7 @@ import { sun } from './sun.ts';
 export interface Weather { along: number; at: number; temp: number; rain: number; wind: number; kind: 'thunder' | 'snow' | 'ice' | 'fog' | 'downpour' | 'rain' | 'wind' | null; cloudy: boolean }
 export const WX: Record<NonNullable<Weather['kind']>, string> = { thunder: 'Temporale', snow: 'Neve', ice: 'Rischio ghiaccio', fog: 'Nebbia', downpour: 'Pioggia forte', rain: 'Pioggia', wind: 'Vento forte' };
 
-export interface Tip { id: string; kind: 'curve' | 'limit' | 'sun' | 'weather' | 'break'; text: string; sub?: string; d?: number; strong: boolean }
+export interface Tip { id: string; kind: 'curve' | 'limit' | 'sun' | 'weather' | 'break'; text: string; sub?: string; d?: number; strong: boolean; dir?: 'left' | 'right'; hairpin?: boolean }
 
 export interface View {
   fix: Fix;
@@ -229,20 +229,17 @@ export class Guide {
   private tips(along: number, fix: Fix, limit: number | null, wx: Weather | null, s: Settings): Tip | null {
     const out: Tip[] = [];
     const kmh = fix.speed * 3.6;
-    const i = this.curves.findIndex((c) => c.from > along - 5);
+    // con il copilota tutte le curve vere dei tratti tortuosi, senza solo quelle in cui arrivi forte
+    const i = this.curves.findIndex((c) => c.from > along - 5 && (s.rally ? mustSlow(c, kmh) || (c.twisty && c.grade <= 4) : (limit ?? 90) >= 70 && c.kmh <= kmh - 15));
     const c = this.curves[i];
     if (c) {
-      const d = Math.max(0, c.from - along);
-      if (s.rally && c.twisty && d < 500) {
-        out.push({ id: c.id, kind: 'curve', text: `${c.dir === 'right' ? 'Destra' : 'Sinistra'} ${c.grade}`, sub: [c.long && 'lunga', c.tightens ? 'stringe' : c.opens && 'si apre'].filter(Boolean).join(', '), d, strong: c.grade <= 2 });
-        if (d <= Math.max(70, fix.speed * 5.5) && !this.said.has(c.id)) {
-          const n = paceNote(this.curves, i);
-          n.ids.forEach((x) => this.said.add(x));
-          this.h.say(n.text, 7, `p${c.id}`);
-        }
-      } else if (d < Math.max(250, fix.speed * 14) && (limit ?? 90) >= 70 && c.kmh <= kmh - 15) {
-        out.push({ id: c.id, kind: 'curve', text: `Curva stretta, scendi a ${c.kmh}`, d, strong: true });
-        this.once(`c${c.id}`, `Curva stretta, scendi a ${c.kmh}`, 9);
+      const d = Math.max(0, c.from - along), at = noticeAt(c, fix.speed), slow = mustSlow(c, kmh);
+      const name = curveName(c);
+      if (d < at + fix.speed * 4) out.push({ id: c.id, kind: 'curve', dir: c.dir, hairpin: c.grade === 1, text: cap1(name), sub: [curveShape(c), slow && `scendi a ${c.kmh}`].filter(Boolean).join(', '), d, strong: slow });
+      if (d <= at && !this.said.has(c.id)) {
+        const n = curveNote(this.curves, i, d, kmh);
+        n.ids.forEach((x) => this.said.add(x));
+        this.h.say(n.text, slow ? 9 : 7, `p${c.id}`);
       }
     }
     const next = this.route.spans.find((x) => x.from > along && x.from - along < Math.max(200, fix.speed * 12) && !x.guess && x.limit !== null);

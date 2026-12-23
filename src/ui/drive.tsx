@@ -8,7 +8,7 @@ import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
 import type { IconName } from './icons.tsx';
 import { Arrow, CatIcon, Icon, LaneArrow } from './icons.tsx';
-import { Btn, CatBadge, Limit } from './bits.tsx';
+import { Btn, CatBadge, HereChip, Limit } from './bits.tsx';
 
 /** Verde in autostrada, blu fuori città, bianco in centro: come i cartelli che hai davanti. */
 export const signTone = (cls: RoadClass, ref = '') => (/^A\d/i.test(ref) || (cls === 'motorway' && !ref) ? 'green' : cls === 'urban' && !/^(SS|SP|SR|RA|SGC)/i.test(ref) ? 'white' : cls === 'motorway' ? 'green' : 'blue');
@@ -51,7 +51,7 @@ export function AlertCard({ a, d, more }: { a: RouteAlert; d: number; more: numb
 
 const TIP: Record<Tip['kind'], IconName> = { curve: 'curve', limit: 'down', sun: 'sun', weather: 'rain', break: 'rest' };
 const TipLine = ({ t }: { t: Tip }) => (
-  <div class={`tip ${t.strong ? 'strong' : ''}`} role="status"><Icon n={TIP[t.kind]} size={24} /><span class="grow"><b>{t.text}</b>{t.sub && <small>{t.sub}</small>}</span>{t.d !== undefined && <span class="num">{fmtDist(t.d)}</span>}</div>
+  <div class={`tip ${t.strong ? 'strong' : ''}`} role="status"><span class={t.dir === 'left' ? 'flip' : ''}><Icon n={t.hairpin ? 'hairpin' : TIP[t.kind]} size={t.dir ? 34 : 24} /></span><span class="grow"><b>{t.text}</b>{t.sub && <small>{t.sub}</small>}</span>{t.d !== undefined && <span class="num">{fmtDist(t.d)}</span>}</div>
 );
 
 export function TutorCard({ t }: { t: TutorView }) {
@@ -133,7 +133,7 @@ export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () =
       {!foot && !v.off && <Ribbon v={v} />}
       <div class="bottom" data-inset="bottom">
         <div class="deck">
-          {foot ? <div /> : <Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} />}
+          <div class="left"><HereChip />{!foot && <Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} />}</div>
           <div class="stack">
             {!S.follow.value && <Btn n="locate" label="Torna alla tua posizione" onClick={() => map()?.recenter()} />}
             <Btn n={s.muted ? 'mute' : 'sound'} label={s.muted ? 'Riattiva la voce' : 'Silenzia'} tone={s.muted ? 'red' : undefined} onClick={() => S.set({ muted: !s.muted })} />
@@ -184,7 +184,7 @@ export function FreeDrive({ onReport, search }: { onReport: () => void; search: 
       </div>
       <div class="bottom" data-inset="bottom">
         <div class="deck">
-          <Speed kmh={f.kmh} limit={f.limit} guess={f.guess} over={f.over} />
+          <div class="left"><HereChip /><Speed kmh={f.kmh} limit={f.limit} guess={f.guess} over={f.over} /></div>
           <div class="stack">
             {!S.follow.value && <Btn n="locate" label="Torna alla tua posizione" onClick={() => map()?.recenter()} />}
             <Btn n={s.muted ? 'mute' : 'sound'} label={s.muted ? 'Riattiva la voce' : 'Silenzia'} tone={s.muted ? 'red' : undefined} onClick={() => S.set({ muted: !s.muted })} />

@@ -184,3 +184,6 @@ export class Grid<T> {
     return out;
   }
 }
+
+export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error script senza tipi
-import { cameras, csv, dir, fuel, rings, zones } from '../scripts/build-data.mjs';
+import { cameras, csv, dir, fuel, rings, zones, warnings } from '../scripts/build-data.mjs';
 
 test('CSV del Ministero, nuovo e vecchio separatore', () => {
   const now = Date.UTC(2026, 11, 23);
@@ -32,4 +32,13 @@ test('ZTL: segmenti sparsi ricuciti in un anello', () => {
   const z = zones([{ type: 'relation', tags: { name: 'Centro' }, members: segs.map((geometry) => ({ type: 'way', role: 'outer', geometry })) }]);
   assert.equal(z[0][0], 'Centro');
   assert.equal(z[0][2].length, 8);
+});
+
+test('allerte: solo le zone in allerta, col rischio più alto', () => {
+  const none = 'Assenza di fenomeni significativi prevedibili / NESSUNA ALLERTA';
+  const geometry = { type: 'Polygon', coordinates: [[[11, 43], [12, 43], [12, 44], [11, 43]]] };
+  const p = { 'Per rischio temporali': 'Ordinaria / ALLERTA GIALLA', 'Per rischio idrogeologico': 'Moderata / ALLERTA ARANCIONE', 'Per rischio idraulico': none, 'Nome zona': 'A' };
+  const w = warnings({ features: [{ properties: p, geometry }, { properties: { ...p, 'Per rischio temporali': none, 'Per rischio idrogeologico': none }, geometry }] });
+  assert.equal(w.length, 1);
+  assert.deepEqual(w[0].slice(0, 3), [2, 'frane e allagamenti', 'A']);
 });

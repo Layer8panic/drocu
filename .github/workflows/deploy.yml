@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: '20 7 * * *' # ogni mattina: prezzi, autovelox, ZTL freschi
+    - cron: '35 15 * * *' # dopo il bollettino della Protezione Civile
   workflow_dispatch:
 
 permissions:

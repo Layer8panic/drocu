@@ -1,6 +1,6 @@
 /** Dati preparati ogni notte da scripts/build-data.mjs e pubblicati insieme all'app. */
 import type { Alert, LL, Route, Settings } from '../core/types.ts';
-import { boxOf, dist, Grid, snap } from '../core/geo.ts';
+import { boxOf, dist, Grid, inside, pointAt, snap } from '../core/geo.ts';
 import type { Zone } from '../core/alerts.ts';
 
 const file = async <T>(name: string): Promise<T> => {
@@ -106,4 +106,18 @@ export async function typicalPrice(p: LL, s: Settings): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+export interface Warning { level: 1 | 2 | 3; risk: string; zone: string }
+type WarnFile = { at: string; days: Record<string, [Warning['level'], string, string, number[]][]> };
+const loadWarnings = once(() => file<WarnFile>('allerte.json'));
+/** L'allerta più alta della Protezione Civile per oggi lungo il percorso. Se il bollettino non copre oggi, niente. */
+export async function warningOn(r: Route, day = new Date().toLocaleDateString('sv')): Promise<Warning | null> {
+  const list = (await loadWarnings()).days[day] ?? [];
+  const pts = Array.from({ length: Math.ceil(r.dist / 2000) + 1 }, (_, i) => pointAt(r.pts, r.cum, Math.min(r.dist, i * 2000)).at);
+  const hit = list.filter(([, , , n]) => {
+    const ring = Array.from({ length: n.length / 2 }, (_, i) => ll(n[i * 2], n[i * 2 + 1]));
+    return pts.some((p) => inside(p, ring));
+  }).sort((a, b) => b[0] - a[0])[0];
+  return hit ? { level: hit[0], risk: hit[1], zone: hit[2] } : null;
 }

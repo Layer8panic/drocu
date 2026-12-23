@@ -1,4 +1,5 @@
 import { computed, effect, signal } from '@preact/signals';
+import type { Warning } from '../data/bundle.ts';
 import type { Fix, Route, RouteAlert, Settings } from '../core/types.ts';
 import type { View, Weather } from '../core/guide.ts';
 import type { TutorView } from '../core/alerts.ts';
@@ -11,7 +12,7 @@ import type { Gps } from './device.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, theme: 'auto', look: 'neon', northUp: false, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 
 function initial(): Settings {
@@ -60,7 +61,14 @@ export const pin = signal<Place | null>(null);
 export interface Free { kmh: number; limit: number | null; guess: boolean; over: boolean; road: string; cls: View['cls']; ahead: RouteAlert[]; tutor: TutorView | null; ask: RouteAlert | null; loading: boolean }
 export const free = signal<Free | null>(null);
 
+/** altitudine (m) e temperatura (°C) dove sei adesso */
+export const here = signal<{ alt: number | null; temp: number | null }>({ alt: null, temp: null });
+/** allerta della Protezione Civile sul percorso */
+export const warning = signal<Warning | null>(null);
+
 export const follow = signal(true);
+/** quale mappa sta girando, e perché se è quella di riserva */
+export const engine = signal('');
 export const toast = signal('');
 let tt = 0;
 export function notify(text: string) {

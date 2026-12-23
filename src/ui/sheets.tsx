@@ -6,6 +6,7 @@ import { exportReports, importReports, reports, unhideAll } from '../data/report
 import { favs } from '../data/search.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
+import { hereKey, tomtomKey } from '../data/traffic.ts';
 import { say, unlock, voices } from '../nav/voice.ts';
 import { Icon } from './icons.tsx';
 import { CatBadge, FUEL, Seg, Sheet, Slide, Switch } from './bits.tsx';
@@ -33,7 +34,8 @@ export function TripMenu({ onClose, onHud, onPois, onSettings }: { onClose: () =
         <button onClick={onHud}><Icon n="hud" size={26} />Proietta sul vetro</button>
         <button onClick={onSettings}><Icon n="gear" size={26} />Impostazioni</button>
       </div>
-      <Switch label="Copilota rally" hint="Nei tratti tutti curve le legge in anticipo: destra 3 lunga, e sinistra 2 stringe" on={s.rally} set={(rally) => S.set({ rally })} />
+      <Switch label="Copilota nelle curve" hint="Te le dice prima: curva stretta a destra, scendi a 40" on={s.rally} set={(rally) => S.set({ rally })} />
+      <Switch label="Mappa in 3D" on={s.view3d} set={(view3d) => S.set({ view3d })} />
       <Switch label="Nord in alto" on={s.northUp} set={(northUp) => S.set({ northUp })} />
       <h3>Svolte</h3>
       <Steps from={v?.along ?? 0} />
@@ -89,7 +91,7 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <Switch label="Suono sopra il limite" on={s.overspeedBeep} set={(overspeedBeep) => set({ overspeedBeep })} />
       <Slide label="Tolleranza" value={s.tolerance} min={0} max={15} step={1} show={(v) => `${v} km/h`} set={(tolerance) => set({ tolerance })} />
       <Switch label="Limiti con la pioggia" hint="110 in autostrada e 90 sulle extraurbane principali quando piove dove sei" on={s.rainLimits} set={(rainLimits) => set({ rainLimits })} />
-      <Switch label="Copilota rally" hint="Legge le curve nei tratti tortuosi" on={s.rally} set={(rally) => set({ rally })} />
+      <Switch label="Copilota nelle curve" hint="Te le dice prima: curva stretta a destra, scendi a 40" on={s.rally} set={(rally) => set({ rally })} />
 
       <h3>Voce</h3>
       {vs.length ? <label class="field"><b>Voce</b><select value={s.voice} onChange={(e) => set({ voice: e.currentTarget.value })}><option value="">Scegli tu la migliore</option>{vs.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label> : <p class="mute">Su questo dispositivo non trovo voci italiane.</p>}
@@ -100,6 +102,7 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <h3>Mappa</h3>
       <Seg label="Stile" value={s.look} options={[['neon', 'Neon'], ['classic', 'Classico']]} set={(look) => set({ look })} />
       {s.look === 'classic' && <Seg label="Colori" value={s.theme} options={[['auto', 'Segue il sole'], ['day', 'Giorno'], ['night', 'Notte']]} set={(theme) => set({ theme })} />}
+      <Switch label="Mappa in 3D" hint="Con due dita la ruoti e la inclini" on={s.view3d} set={(view3d) => set({ view3d })} />
       <Switch label="Nord in alto" hint="Spento, la mappa gira con te" on={s.northUp} set={(northUp) => set({ northUp })} />
 
       <h3>Traffico dal vivo</h3>
@@ -108,7 +111,7 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <label class="field"><b>Chiave HERE (in alternativa, solo incidenti)</b><input type="password" autocomplete="off" value={s.keys.here} onChange={(e) => set({ keys: { ...s.keys, here: e.currentTarget.value.trim() } })} /></label>
 
       <h3>Dati sul telefono</h3>
-      <dl><dt>Autovelox, Tutor, semafori</dt><dd>{cams}</dd><dt>Distributori</dt><dd>{fuel}</dd><dt>Le tue segnalazioni</dt><dd>{mine} attive</dd></dl>
+      <dl><dt>Mappa</dt><dd>{S.engine.value || 'in caricamento'}</dd><dt>Autovelox, Tutor, semafori</dt><dd>{cams}</dd><dt>Distributori</dt><dd>{fuel}</dd><dt>Incidenti, code, lavori</dt><dd>{tomtomKey(S.settings.value) || hereKey(S.settings.value) ? 'attivi, ogni minuto' : 'spenti: manca la chiave gratuita qui sopra'}</dd><dt>Le tue segnalazioni</dt><dd>{mine} attive</dd></dl>
       <div class="links"><button onClick={() => save('drocu-segnalazioni.json', exportReports())}>Salva le segnalazioni</button><button onClick={() => file.current?.click()}>Carica un file</button><button onClick={() => (unhideAll(), S.notify('Gli avvisi nascosti sono tornati'))}>Mostra gli avvisi che avevi tolto</button></div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => {
         const x = e.currentTarget.files?.[0];

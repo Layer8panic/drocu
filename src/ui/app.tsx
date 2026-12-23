@@ -7,7 +7,7 @@ import { fuelMeta, loadCameras, loadZones } from '../data/bundle.ts';
 import { favs } from '../data/search.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
-import { Btn } from './bits.tsx';
+import { Btn, HereChip } from './bits.tsx';
 import { Drive, FreeDrive, Hud, useMap } from './drive.tsx';
 import { AlongPois, Home, PinCard, Plan, Search } from './plan.tsx';
 import { Report, SettingsSheet, TripMenu } from './sheets.tsx';
@@ -30,8 +30,12 @@ function MapBox() {
       try {
         if (!can) throw new Error('niente WebGL2');
         const m = await import('./map.ts');
-        if (!dead) handle = m.createMap(box.current!, N.select);
-      } catch {
+        if (dead) return;
+        handle = m.createMap(box.current!, N.select);
+        S.engine.value = '3D';
+      } catch (e) {
+        console.error(e);
+        S.engine.value = `semplice, senza 3D (${e instanceof Error ? e.message.slice(0, 120) : 'errore'})`;
         box.current!.textContent = '';
         const m = await import('./lite.ts');
         if (!dead) handle = m.createLite(box.current!, (c) => CAT[c as Cat].tone);
@@ -108,7 +112,7 @@ export function App() {
     <div class={`app m-${mode}`} ref={root}>
       <MapBox />
       {mode === 'home' && !free && <>
-        <div class="corner"><Btn n="gear" label="Impostazioni" onClick={() => setPanel('settings')} />{(!S.follow.value || S.gps.value !== 'ok') && <Btn n="locate" label="Dove sono" onClick={() => (N.locate(), handle?.recenter())} />}</div>
+        {mode === 'home' && <HereChip />}<div class="corner"><Btn n="gear" label="Impostazioni" onClick={() => setPanel('settings')} />{S.engine.value === '3D' && <button type="button" class="round flat" onClick={() => S.set({ view3d: !S.settings.value.view3d })} aria-label={S.settings.value.view3d ? 'Passa alla mappa piatta' : 'Passa alla mappa in 3D'}>{S.settings.value.view3d ? '2D' : '3D'}</button>}{(!S.follow.value || S.gps.value !== 'ok') && <Btn n="locate" label="Dove sono" onClick={() => (N.locate(), handle?.recenter())} />}</div>
         {S.pin.value ? <PinCard /> : <Home open={() => setFind('to')} setFav={setFav} />}
       </>}
       {mode === 'home' && free && <><div class="corner low"><Btn n="gear" label="Impostazioni" onClick={() => setPanel('settings')} /></div><FreeDrive onReport={() => setPanel('report')} search={() => setFind('to')} /></>}

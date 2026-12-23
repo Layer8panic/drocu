@@ -7,6 +7,9 @@ import { effective, parseMaxspeed } from '../src/core/limits.ts';
 import { instruction, sayDist, sayRoad } from '../src/core/format.ts';
 import { edgeClass, parseEdges, roadName, similar } from '../src/core/parse.ts';
 import { Guide, timeAt } from '../src/core/guide.ts';
+import { curveNote, findCurves } from '../src/core/curves.ts';
+import { cumulative } from '../src/core/geo.ts';
+import { driveZoom, speedZoom } from '../src/core/camera.ts';
 import { sun } from '../src/core/sun.ts';
 import { best, metrics } from '../src/core/metrics.ts';
 import { demoRoute } from '../src/data/demo.ts';
@@ -14,7 +17,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, theme: 'auto', look: 'classic', northUp: false, keys: { tomtom: '', here: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
@@ -206,4 +209,38 @@ test('criteri: una ZTL fa perdere il percorso, similar riconosce i gemelli', () 
   assert.ok(similar(a, b));
   const m = metrics(a, S, 1.8);
   assert.ok(m.use > 1.2 && m.use < 3 && m.cost > 2);
+});
+
+/** Strada di montagna: [gradi totali, raggio] oppure metri di rettilineo. */
+function mountain(...parts: (number | [number, number])[]): Route {
+  let at = { lat: 44, lng: 11 }, h = 0;
+  const pts = [at];
+  const go = (m: number, bend = 0) => { for (let x = 0; x < m; x += 5) { h += bend * 5; at = move(at, 5, (h + 720) % 360); pts.push(at); } };
+  for (const p of parts) typeof p === 'number' ? go(p) : go((Math.abs(p[0]) * Math.PI * p[1]) / 180, (Math.sign(p[0]) * 180) / (Math.PI * p[1]));
+  const cum = cumulative(pts), d = cum[cum.length - 1];
+  return { ...demoRoute(), pts, cum, dist: d, time: d / 15, alerts: [], steps: [], spans: [{ ...demoRoute().spans[0], from: 0, to: d, limit: 90, cls: 'secondary' }] };
+}
+
+test('copilota: parole normali, sempre nello stesso ordine, in anticipo', () => {
+  const r = mountain(500, [90, 50], 200, [-170, 18], 15, [80, 35], 250, [60, 85], 300, [-150, 60], 500);
+  const c = findCurves(r);
+  const heard = drive(r, () => 65, { ...S, rally: true }).said, said = heard.map((x) => x.text);
+  assert.ok(c.every((x) => !x.tightens));
+  assert.ok(findCurves(mountain(500, [50, 130], [70, 45], 500))[0].tightens);
+  const all = said.join(' | ');
+  assert.match(all, /curva stretta a destra.*scendi a 40/i);
+  assert.match(all, /tornante a sinistra.*subito dopo curva stretta a destra.*scendi a 20/i);
+  assert.doesNotMatch(all, /destra \d|sinistra \d|si apre/);
+  assert.equal(new Set(said).size, said.length);
+  // in un rettilineo dritto non c'è niente da dire, e a passo giusto non dice di scendere
+  assert.equal(findCurves(mountain(1500)).length, 0);
+  assert.doesNotMatch(curveNote(c, 0, 100, 40).text, /scendi/);
+});
+
+test('zoom: si allarga con la velocità, si stringe alle manovre, senza scatti', () => {
+  for (let k = 0; k < 170; k++) assert.ok(speedZoom(k + 1) <= speedZoom(k) && speedZoom(k) - speedZoom(k + 1) < 0.05);
+  assert.ok(speedZoom(20) - speedZoom(130) > 2.5);
+  assert.equal(driveZoom(36, 5000), driveZoom(36, null));
+  assert.ok(driveZoom(36, 150) >= 17.3);
+  for (let d = 900; d > 0; d -= 5) assert.ok(Math.abs(driveZoom(30, d) - driveZoom(30, d - 5)) < 0.06);
 });

@@ -4,7 +4,8 @@ import type { Feature, FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Fix, LL, Route } from '../core/types.ts';
-import { angle, boxOf, move, pointAt, segAt, turn } from '../core/geo.ts';
+import { driveZoom, nearTurn } from '../core/camera.ts';
+import { angle, boxOf, lerp, move, pointAt, segAt, turn } from '../core/geo.ts';
 import { CAT, it } from '../core/format.ts';
 import * as S from '../nav/state.ts';
 import { reverse } from '../data/search.ts';
@@ -41,9 +42,8 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   const start = S.fix.peek();
   const map = new gl.Map({
     container: box, style: styleNow(), center: start ? xy(start) : [12.2, 42.6], zoom: start ? 14 : 5.3,
-    maxPitch: 65, attributionControl: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 150,
+    maxPitch: 75, pitch: start && S.settings.peek().view3d ? 58 : 0, attributionControl: false, fadeDuration: 150,
   });
-  map.touchZoomRotate.disableRotation();
   let ready = false;
   const off: (() => void)[] = [];
   const src = (id: string) => map.getSource(id) as gl.GeoJSONSource | undefined;
@@ -157,6 +157,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   let shown = false;
   const pose = { lat: 0, lng: 0, h: 0, cam: 0, zoom: 15, pitch: 0, along: 0 };
   let base: { f: Fix; along: number | null; r: Route | null; at: number } | null = null;
+  let pace = 0;
   let raf = 0, lastFrame = 0, idle = 0;
 
   function target(now: number): { p: LL; h: number | null } | null {
@@ -191,13 +192,16 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       meMark.addTo(map);
       shown = true;
     }
-    if (!S.follow.peek() || map.isZooming() || S.mode.peek() === 'plan') return;
-    const v = S.view.peek(), kmh = (base?.f.speed ?? 0) * 3.6;
+    if (!S.follow.peek() || S.mode.peek() === 'plan') return;
+    const v = S.view.peek();
     const walk = S.active.peek()?.foot;
-    let zoom = nav ? (walk ? 18 : Math.max(14.6, 17.4 - Math.max(0, kmh - 25) * 0.024)) : 15.2;
-    if (nav && v?.step && v.stepIn < 350 && !walk) zoom = Math.max(zoom, v.stepIn < 160 ? 17.3 : 16.6);
-    const pitch = nav && !s.northUp ? (v?.step && v.stepIn < 160 ? 45 : S.neon.peek() ? 62 : 56) : 0;
-    const cam = nav && !s.northUp ? pose.h : 0;
+    const speed = base?.f.speed ?? 0, moving = nav || speed > 2.5;
+    // la velocità del GPS balla: si usa una media, così lo zoom respira invece di scattare
+    pace += (speed - pace) * (jump ? 1 : 1 - Math.exp(-dt * 0.8));
+    const turnIn = nav && v?.step && !v.off ? v.stepIn : null, near = turnIn === null ? 0 : nearTurn(turnIn, pace);
+    const zoom = walk ? 18 : moving ? driveZoom(pace, turnIn) : s.view3d ? 16.3 : 15.2;
+    const pitch = !s.view3d ? 0 : lerp(S.neon.peek() ? 62 : 56, 45, near);
+    const cam = moving && !s.northUp ? pose.h : 0;
     const slow = 1 - Math.exp(-dt * 1.6);
     pose.zoom += (zoom - pose.zoom) * (jump ? 1 : slow);
     pose.pitch += (pitch - pose.pitch) * slow;
@@ -207,7 +211,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     if (idle > 20) return; // fermo: niente ridisegni, meno batteria
     const h = map.getContainer().clientHeight;
     // chi guida deve vedere la strada davanti: l'auto sta in basso
-    const top = nav && !s.northUp ? Math.max(inset.top, h - inset.bottom - 150) : inset.top;
+    const top = moving && !s.northUp ? Math.max(inset.top, h - inset.bottom - 150) : inset.top;
     map.jumpTo({ center: [pose.lng, pose.lat], zoom: pose.zoom, pitch: pose.pitch, bearing: pose.cam, padding: { top, bottom: inset.bottom, left: inset.left * 0.6, right: 0 } });
     pose.along = v?.along ?? 0;
     if (ready && S.driving.peek() && Math.abs(pose.along - doneAt) > 25) {
@@ -228,7 +232,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       me.classList.toggle('still', f.speed < 0.8 && f.heading === null && S.compassDeg.peek() === null);
     }),
     effect(() => void (S.compassDeg.value, (idle = 0))),
-    effect(() => void (S.follow.value, S.settings.value.northUp, S.mode.value, (idle = 0))),
+    effect(() => void (S.follow.value, S.settings.value.northUp, S.settings.value.view3d, S.mode.value, (idle = 0))),
     effect(() => {
       void (S.routes.value, S.active.value, S.driving.value);
       draw();
@@ -251,11 +255,39 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       const b = boxOf(list.flatMap((r) => r.pts));
       const h = map.getContainer().clientHeight;
       pose.pitch = pose.cam = 0;
-      setTimeout(() => map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: inset.left ? 40 : Math.max(90, inset.top + 24), bottom: Math.min(h * 0.62, inset.bottom + 40), left: inset.left + 40, right: 40 }, pitch: 0, bearing: 0, duration: 700, maxZoom: 16 }), 60);
+      // fitBounds somma i margini a quelli già in uso: prima si azzerano
+      setTimeout(() => map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }).fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: inset.left ? 40 : Math.max(90, inset.top + 24), bottom: Math.min(h * 0.7, inset.bottom + 40), left: inset.left + 40, right: 40 }, pitch: 0, bearing: 0, duration: 700, maxZoom: 16 }), 60);
     }),
   );
 
-  map.on('dragstart', () => (S.follow.value = false));
+  const recenter = () => {
+    S.follow.value = true;
+    pose.zoom = map.getZoom();
+    pose.pitch = map.getPitch();
+    pose.cam = (map.getBearing() + 360) % 360;
+    idle = 0;
+  };
+  // spostare, ruotare, inclinare, zoomare: comandano le dita. In guida dopo 12 secondi torna a seguirti
+  let back = 0;
+  const hands = (e: { originalEvent?: unknown }) => {
+    if (!e.originalEvent) return;
+    S.follow.value = false;
+    clearTimeout(back);
+  };
+  const letGo = (e: { originalEvent?: unknown }) => {
+    if (!e.originalEvent) return;
+    clearTimeout(back);
+    back = setTimeout(() => !S.follow.peek() && (S.driving.peek() || S.free.peek()) && recenter(), 12_000) as unknown as number;
+  };
+  for (const ev of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'] as const) map.on(ev, hands);
+  map.on('moveend', letGo);
+  let was3d = S.settings.peek().view3d;
+  off.push(effect(() => {
+    const on = S.settings.value.view3d;
+    if (on === was3d) return;
+    was3d = on;
+    if (!S.follow.peek() || S.mode.peek() === 'plan') map.easeTo({ pitch: on ? 58 : 0, duration: 500 });
+  }));
   let press = 0, pressAt: { x: number; y: number } | null = null;
   const cancel = () => clearTimeout(press);
   const down = (e: gl.MapTouchEvent | gl.MapMouseEvent) => {
@@ -277,18 +309,13 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   for (const ev of ['touchend', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart'] as const) map.on(ev, cancel);
 
   return {
-    recenter: () => {
-      S.follow.value = true;
-      pose.zoom = map.getZoom();
-      pose.pitch = map.getPitch();
-      pose.cam = (map.getBearing() + 360) % 360;
-      idle = 0;
-    },
+    recenter,
     fly: (p, zoom = 16) => {
       S.follow.value = false;
       map.easeTo({ center: xy(p), zoom, duration: 600 });
     },
     destroy: () => {
+      clearTimeout(back);
       cancelAnimationFrame(raf);
       off.forEach((f) => f());
       map.remove();

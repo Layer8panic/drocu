@@ -12,6 +12,7 @@ export function fmtTime(s: number): string {
 }
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 
+export const LEVEL = ['', 'gialla', 'arancione', 'rossa'] as const;
 export function sayDist(m: number): string {
   if (m >= 950) {
     const km = Math.round(m / 100) / 10;

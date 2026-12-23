@@ -37,7 +37,7 @@ export class Locator {
     if (l && dt < 8 && d / dt > 84 && c.accuracy > 20) return;
     const speed = c.speed !== null && c.speed >= 0 ? c.speed : l && dt < 10 && d > Math.min(4, c.accuracy / 2) ? d / dt : 0;
     const heading = c.heading !== null && c.heading >= 0 && speed > 0.8 ? c.heading : l && d > 6 && speed > 1 ? bearing(l, p) : l?.heading ?? null;
-    this.last = { ...p, speed: speed < 0.6 ? 0 : speed, heading, acc: c.accuracy, t: timestamp };
+    this.last = { ...p, speed: speed < 0.6 ? 0 : speed, heading, acc: c.accuracy, t: timestamp, alt: c.altitude ?? undefined, altAcc: c.altitudeAccuracy ?? undefined };
     this.onState(c.accuracy > 60 ? 'weak' : 'ok');
     this.onFix(this.last);
   }
