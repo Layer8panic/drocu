@@ -29,17 +29,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # al push si riusano i dati della mattina: si pubblica in un minuto
-      - uses: actions/cache@v4
-        id: dati
+      # si riparte sempre dai dati precedenti: una fonte che non risponde non fa sparire niente
+      - uses: actions/cache/restore@v4
         with:
           path: public/data
-          key: dati-${{ hashFiles('scripts/build-data.mjs') }}-${{ github.run_id }}
-          restore-keys: dati-${{ hashFiles('scripts/build-data.mjs') }}-
-      - name: Dati (autovelox, ZTL, aree, colonnine, carburanti)
-        if: github.event_name != 'push' || !steps.dati.outputs.cache-matched-key
+          key: buoni-${{ github.run_id }}
+          restore-keys: |
+            buoni-
+            dati-94de2539acab7a900584167e41942ab13fadf021eef1768661b0fd4848dcdfdd-
+      - name: Dati (autovelox, ZTL, aree, colonnine, carburanti, allerte)
         run: npm run data
+        env:
+          # al push si scarica solo ciò che manca: si pubblica in un minuto
+          ONLY_MISSING: ${{ github.event_name == 'push' && '1' || '' }}
         timeout-minutes: 40
+      # si conserva solo una serie completa
+      - id: serie
+        run: cd public/data && [ -s cameras.json ] && [ -s ztl.json ] && [ -s areas.json ] && [ -s ev.json ] && [ -s fuel.json ] && [ -s allerte.json ] && echo "ok=1" >> "$GITHUB_OUTPUT" || true
+      - if: steps.serie.outputs.ok == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: public/data
+          key: buoni-${{ github.run_id }}
       - name: Build
         env:
           # facoltative: finiscono nel codice pubblico, vanno limitate al dominio nel pannello del fornitore

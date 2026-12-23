@@ -1,7 +1,7 @@
 // Prepara i dati statici che l'app si porta dietro (gira su GitHub Actions ogni notte).
 // Se una fonte non risponde si tiene l'ultima versione già pubblicata sul sito.
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 const OUT = process.env.OUT ?? 'public/data';
@@ -24,7 +24,8 @@ async function get(url, init = {}, ms = 240_000) {
 
 async function overpass(q) {
   let err;
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < 3; round++) {
+    if (round) await sleep(45_000);
     for (const url of OVERPASS) {
       try {
         const r = await get(url, { method: 'POST', body: new URLSearchParams({ data: q }) });
@@ -282,29 +283,36 @@ const JOBS = {
   },
 };
 
+const has = (f) => access(`${OUT}/${f}`).then(() => true, () => false);
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  await rm(OUT, { recursive: true, force: true });
+  // I dati di ieri restano al loro posto finché quelli nuovi non sono arrivati, fonte per fonte.
   await mkdir(OUT, { recursive: true });
-  let bad = 0;
+  const bad = [];
   for (const [name, job] of Object.entries(JOBS)) {
     if (process.argv[2] && process.argv[2] !== name) continue;
+    const old = await has(name);
+    if (old && process.env.ONLY_MISSING) {
+      console.log(name, 'già presente');
+      continue;
+    }
     console.log(name);
     try {
       console.log('  ok,', Math.round((await job()) / 1024), 'KB');
     } catch (e) {
-      console.warn(`::warning::${name}: ${e.message}. Tengo la versione già pubblicata.`);
+      console.warn(`::warning::${name}: ${e.message}. ${old ? 'Tengo i dati precedenti.' : 'Provo la copia sul sito.'}`);
+      if (old) continue;
       try {
-        const old = await (await get(`${LIVE}/${name}`, {}, 30_000)).json();
+        const live = await (await get(`${LIVE}/${name}`, {}, 30_000)).json();
         if (name === 'fuel.json') {
           await mkdir(`${OUT}/fuel`, { recursive: true });
-          for (const c of old.cells) await save(`fuel/${c}.json`, await (await get(`${LIVE}/fuel/${c}.json`, {}, 30_000)).json());
+          for (const c of live.cells) await save(`fuel/${c}.json`, await (await get(`${LIVE}/fuel/${c}.json`, {}, 30_000)).json());
         }
-        await save(name, old);
+        await save(name, live);
       } catch {
-        bad++;
-        console.warn(`  nessuna versione precedente di ${name}: l'app farà senza`);
+        bad.push(name);
       }
     }
   }
-  console.log(bad ? `${bad} fonti mancanti` : 'tutte le fonti a posto');
+  console.log(bad.length ? `::error::Dati mancanti: ${bad.join(', ')}` : 'tutte le fonti a posto');
 }
