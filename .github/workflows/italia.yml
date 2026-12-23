@@ -22,8 +22,19 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install -q osmium shapely numpy
+      # al push si riusa l'estratto della settimana: si rifà il lunedì, a mano o con [italia] nel messaggio
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[italia]')
+        with:
+          path: public/italia
+          key: italia-${{ github.run_id }}
+          restore-keys: italia-
+      - id: ho
+        run: "[ -s public/italia/nomi.txt ] && echo si=1 >> $GITHUB_OUTPUT || true"
+      - if: steps.ho.outputs.si != '1'
+        run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install -q osmium shapely numpy
       - name: Scarica e sfoltisce OpenStreetMap
+        if: steps.ho.outputs.si != '1'
         run: |
           # il server degli estratti ogni tanto rifiuta: si insiste, poi si passa alla copia francese
           for u in https://download.geofabrik.de/europe/italy-latest.osm.pbf https://download.openstreetmap.fr/extracts/europe/italy-latest.osm.pbf; do
@@ -33,7 +44,8 @@ jobs:
           osmium tags-filter italia.osm.pbf w/highway n/place=city,town,village,suburb,hamlet r/boundary=administrative nw/addr:housenumber -o f.osm.pbf
           rm italia.osm.pbf
           ls -la f.osm.pbf
-      - run: python3 scripts/italia.py f.osm.pbf public/italia
+      - if: steps.ho.outputs.si != '1'
+        run: python3 scripts/italia.py f.osm.pbf public/italia
       - run: |
           [ "$(ls public/italia/strade | wc -l)" -gt 1000 ] && [ "$(ls public/italia/vie | wc -l)" -gt 6000 ]
           du -sm public/italia/*
@@ -55,8 +67,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: public/voce/*/n
-          key: nomi-${{ github.run_id }}
-          restore-keys: nomi-
+          key: nomi2-${{ github.run_id }}
+          restore-keys: nomi2-
       - run: sudo apt-get update -q && sudo apt-get install -yq espeak-ng ffmpeg && pip install -q onnxruntime numpy
       - run: curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj
       - name: Incide i nomi più usati, da dove era rimasto
@@ -67,4 +79,4 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: public/voce/*/n
-          key: nomi-${{ github.run_id }}
+          key: nomi2-${{ github.run_id }}

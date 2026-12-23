@@ -7,6 +7,9 @@ on:
     - cron: '20 7 * * *' # ogni mattina: prezzi, autovelox, ZTL freschi
     - cron: '35 15 * * *' # dopo il bollettino della Protezione Civile
   workflow_dispatch:
+  workflow_run: # quando sono pronti strade, vie e nomi nuovi
+    workflows: [Italia]
+    types: [completed]
 
 permissions:
   contents: read
@@ -41,7 +44,7 @@ jobs:
         run: npm run data
         env:
           # al push si scarica solo ciò che manca: si pubblica in un minuto
-          ONLY_MISSING: ${{ github.event_name == 'push' && '1' || '' }}
+          ONLY_MISSING: ${{ (github.event_name == 'push' || github.event_name == 'workflow_run') && '1' || '' }}
         timeout-minutes: 40
       # si conserva solo una serie completa
       - id: serie
@@ -51,6 +54,22 @@ jobs:
         with:
           path: public/data
           key: buoni-${{ github.run_id }}
+      # strade, vie e nomi incisi: li prepara il workflow Italia
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/italia
+          key: italia-${{ github.run_id }}
+          restore-keys: italia-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/*/n
+          key: nomi2-${{ github.run_id }}
+          restore-keys: nomi2-
+      - name: Spazio (GitHub Pages arriva a 1 GB)
+        run: |
+          rm -f public/italia/nomi.txt
+          du -sm public/* | sort -n
+          [ "$(du -sm public | cut -f1)" -lt 900 ] || { echo "::warning::Troppo grande: pubblico senza i nomi incisi"; rm -rf public/voce/*/n; }
       - name: Build
         env:
           # facoltative: finiscono nel codice pubblico, vanno limitate al dominio nel pannello del fornitore

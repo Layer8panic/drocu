@@ -6,7 +6,9 @@ import json, os, re, struct, subprocess, sys, tempfile, time
 import numpy as np, onnxruntime as ort
 
 VOICES = {'sara': 35, 'nicola': 36}
-TIE = {'a^ɪ': 'I', 'a^ʊ': 'W', 'd^z': 'ʣ', 'd^ʒ': 'ʤ', 'e^ɪ': 'A', 'o^ʊ': 'O', 'ə^ʊ': 'Q', 's^s': 'S', 't^s': 'ʦ', 't^ʃ': 'ʧ', 'ɔ^ɪ': 'Y'}
+TIE = {'a^ɪ': 'I', 'a^ʊ': 'W', 'd^z': 'ʣ', 'd^ʒ': 'ʤ', 'e^ɪ': 'A', 'o^ʊ': 'O', 'ə^ʊ': 'Q', 's^s': 'ss', 't^s': 'ʦ', 't^ʃ': 'ʧ', 'ɔ^ɪ': 'Y'}
+# parole che espeak accenta male
+FIX = {'immettiti': 'immˈettiti', 'pattuglia': 'patˈuʎʎa'}
 mode, model, listing, out = sys.argv[1:5]
 minutes = float(sys.argv[5]) if len(sys.argv) > 5 else 1e9
 
@@ -21,15 +23,29 @@ net = ort.InferenceSession(f'{model}/model.onnx', o, providers=['CPUExecutionPro
 
 
 def phonemes(lines):
-    lines = [re.sub(r'[(),.:;!?"]', ' ', t) for t in lines]
+    def text(t):
+        t = re.sub(r'[(),.:;!?"]', ' ', t).replace('’', "'")
+        # "tra cento metri" suona come "trecento metri": da 100 a 190 si dice "a cento metri"
+        t = re.sub(r'^tra (1\d\d metri)$', r'a \1', t)
+        # "scendi a ottanta" si impasta: una pausa minima prima delle decine che iniziano per vocale
+        return t
+    lines = [text(t) for t in lines]
     cmd = os.environ.get('ESPEAK', 'espeak-ng -v it -q --ipa --tie=^ -b1').split()
     r = [subprocess.run([*cmd, t], capture_output=True, text=True).stdout for t in lines]
+    plain = {'immettiti': 'immettˈitɪ', 'pattuglia': 'pattˈuʎa'}
     res = []
     for p in r:
         p = ' '.join(p.split())
         for a, b in TIE.items():
             p = p.replace(a, b)
-        res.append(p.replace('^', '') + '.')
+        p = p.replace('^', '')
+        # le doppie si sentono meglio scritte due volte
+        p = re.sub(r'([^\Wː])ː', lambda m: m[0] if m[1] in 'aeiouɛɔ' else m[1] * 2, p).replace('ˈett', 'ˈɛtt')
+        p = re.sub(r'(?<=[aei]) (?=ˈ?[uo]\S*(tt|nd)\S*)', ', ', p) if re.match(r'(ʃˈɛnd|mˈɛdj|mˈassim)', p) else p
+        for w, f in FIX.items():
+            if w in lines[len(res)]:
+                p = p.replace(plain[w], f)
+        res.append(p + '.')
     return res
 
 
