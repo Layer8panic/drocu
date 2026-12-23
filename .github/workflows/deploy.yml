@@ -65,6 +65,36 @@ jobs:
           path: public/voce/*/n
           key: nomi2-${{ github.run_id }}
           restore-keys: nomi2-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/sara/n
+          key: nomi3-sara-${{ github.run_id }}
+          restore-keys: nomi3-sara-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/nicola/n
+          key: nomi3-nicola-${{ github.run_id }}
+          restore-keys: nomi3-nicola-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/luce/n
+          key: nomi3-luce-${{ github.run_id }}
+          restore-keys: nomi3-luce-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/vera/n
+          key: nomi3-vera-${{ github.run_id }}
+          restore-keys: nomi3-vera-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/leo/n
+          key: nomi3-leo-${{ github.run_id }}
+          restore-keys: nomi3-leo-
+      - uses: actions/cache/restore@v4
+        with:
+          path: public/voce/otto/n
+          key: nomi3-otto-${{ github.run_id }}
+          restore-keys: nomi3-otto-
       - name: Spazio (GitHub Pages arriva a 1 GB)
         run: |
           rm -f public/italia/nomi.txt

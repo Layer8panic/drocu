@@ -56,9 +56,9 @@ export async function tomtomRoutes(a: Ask, s: Settings, signal: AbortSignal): Pr
 }
 
 /** Riquadri da ~35 km lungo il percorso: le API limitano l'area per richiesta. */
-function boxes(r: Pick<Route, 'pts' | 'cum' | 'dist'>, from: number): Box[] {
+export function boxes(r: Pick<Route, 'pts' | 'cum' | 'dist'>, from: number, max = 6): Box[] {
   const out: Box[] = [];
-  for (let a = from; a < r.dist && out.length < 6; a += 35_000) {
+  for (let a = from; a < r.dist && out.length < max; a += 35_000) {
     const pts: LL[] = [];
     for (let m = a; m <= Math.min(r.dist, a + 35_000); m += 1000) pts.push(pointAt(r.pts, r.cum, m).at);
     pts.push(pointAt(r.pts, r.cum, Math.min(r.dist, a + 35_000)).at);
@@ -74,12 +74,12 @@ interface HInc { location: { shape?: { links: { points: LL[] }[] } }; incidentDe
 const HT: Record<string, Cat> = { accident: 'accident', construction: 'roadwork', laneRestriction: 'roadwork', roadClosure: 'roadwork', congestion: 'congestion' };
 
 /** Incidenti, lavori e code da qui in avanti. */
-export async function incidents(r: Pick<Route, 'pts' | 'cum' | 'dist'>, from: number, s: Settings, signal?: AbortSignal): Promise<Alert[]> {
+export async function incidents(r: Pick<Route, 'pts' | 'cum' | 'dist'>, from: number, s: Settings, signal?: AbortSignal, max = 6): Promise<Alert[]> {
   const tk = tomtomKey(s), hk = hereKey(s);
   if (!tk && !hk) return [];
   const now = Date.now();
   const fields = encodeURIComponent('{incidents{geometry{type,coordinates},properties{id,iconCategory,events{description},endTime}}}');
-  const jobs = boxes(r, from).flatMap<Promise<Alert[]>>((b) => [
+  const jobs = boxes(r, from, max).flatMap<Promise<Alert[]>>((b) => [
     ...(tk ? [json<{ incidents?: TInc[] }>(`https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(tk)}&bbox=${bb(b)}&fields=${fields}&language=it-IT&timeValidityFilter=present`, { signal }).then((d) =>
       (d.incidents ?? []).flatMap<Alert>((x) => {
         const cat = TT[x.properties.iconCategory];

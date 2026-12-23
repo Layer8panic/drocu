@@ -54,17 +54,36 @@ jobs:
           path: public/italia
           key: italia-${{ github.run_id }}
 
+  # una macchina per voce: Sara e Nicola dicono 20.000 nomi, le altre i 5.000 più usati (GitHub Pages arriva a 1 GB)
   nomi:
     needs: strade
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { voce: sara, quanti: 20000 }
+          - { voce: nicola, quanti: 20000 }
+          - { voce: luce, quanti: 5000 }
+          - { voce: vera, quanti: 5000 }
+          - { voce: leo, quanti: 5000 }
+          - { voce: otto, quanti: 5000 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: public/italia
           key: italia-${{ github.run_id }}
-      - uses: actions/cache/restore@v4
+      - id: miei
+        uses: actions/cache/restore@v4
+        with:
+          path: public/voce/${{ matrix.voce }}/n
+          key: nomi3-${{ matrix.voce }}-${{ github.run_id }}
+          restore-keys: nomi3-${{ matrix.voce }}-
+      # il primo giro riparte dall'archivio unico di prima
+      - if: steps.miei.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@v4
         with:
           path: public/voce/*/n
           key: nomi2-${{ github.run_id }}
@@ -72,11 +91,13 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq espeak-ng ffmpeg && pip install -q onnxruntime numpy
       - run: curl -fsSL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj
       - name: Incide i nomi più usati, da dove era rimasto
+        env:
+          VOCI: ${{ matrix.voce }}
         run: |
-          head -20000 public/italia/nomi.txt > nomi.txt
-          python3 scripts/voce.py nomi kokoro-multi-lang-v1_0 nomi.txt public/voce ${{ github.event_name == 'push' && 50 || 170 }}
-          du -sm public/voce
+          head -${{ matrix.quanti }} public/italia/nomi.txt > nomi.txt
+          python3 scripts/voce.py nomi kokoro-multi-lang-v1_0 nomi.txt public/voce 300
+          du -sm public/voce/${{ matrix.voce }}
       - uses: actions/cache/save@v4
         with:
-          path: public/voce/*/n
-          key: nomi2-${{ github.run_id }}
+          path: public/voce/${{ matrix.voce }}/n
+          key: nomi3-${{ matrix.voce }}-${{ github.run_id }}

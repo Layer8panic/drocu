@@ -1,4 +1,8 @@
 import test from 'node:test';
+import { crosswind, surface } from '../src/core/road.ts';
+import type { Hour } from '../src/core/road.ts';
+import { betterLater, forecast } from '../src/data/weather.ts';
+import { service, toCraft } from '../src/data/sky.ts';
 import assert from 'node:assert/strict';
 import type { Alert, Fix, Route, Settings } from '../src/core/types.ts';
 import { angle, bearing, decode, dist, encode, inside, move, pointAt, snap } from '../src/core/geo.ts';
@@ -20,7 +24,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, loud: true, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, loud: true, theme: 'auto', look: 'classic', northUp: false, view3d: true, planes: true, relief: false, keys: { tomtom: '', here: '', fly: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
@@ -282,4 +286,39 @@ test('pieno: conviene il prezzo basso, ma non se è troppo lontano', () => {
   assert.ok(a.saving > 2);
   assert.equal(sayPrice(1.689), 'un euro e 69 al litro');
   for (const x of split('Distributore più economico tra 3 chilometri, un euro e 69 al litro')) assert.ok(fixed().has(x.key), x.key);
+});
+
+test('asfalto: acqua che resta, ghiaccio, neve, vento di traverso', () => {
+  const h = (o: Partial<Hour> = {}): Hour => ({ t: 0, temp: 12, road: 11, dew: 5, rain: 0, snow: 0, sun: 0, wind: 10, gust: 15, dir: 0, code: 0, vis: 9e4, ...o });
+  assert.equal(surface([h(), h()]), 'dry');
+  assert.equal(surface([h({ rain: 2 }), h()]), 'wet', 'ha appena smesso: ancora bagnato');
+  assert.equal(surface([h({ rain: 1 }), ...Array.from({ length: 6 }, () => h({ sun: 400 }))]), 'dry', 'dopo ore di sole è asciutto');
+  assert.equal(surface([h({ rain: 5 })]), 'pool');
+  assert.equal(surface([h({ rain: 1, road: 3 }), h({ road: -1, temp: 0 })]), 'ice', 'bagnato che gela');
+  assert.equal(surface([h({ road: -2, temp: -1, dew: -3 })]), 'dry', 'freddo ma senza acqua');
+  assert.equal(surface([h({ snow: 2, road: 0, temp: -1 })]), 'snow');
+  assert.equal(Math.round(crosswind(60, 270, 0).cross), 60);
+  assert.equal(crosswind(60, 270, 0).side, 'left', 'vento da ovest andando a nord: arriva da sinistra');
+  assert.ok(crosswind(60, 0, 0).cross < 1);
+});
+
+test('meteo sul percorso: conta l’ora in cui ci passi, e aspettare può convenire', () => {
+  const r = demoRoute(), hour = Math.floor(Date.now() / 36e5) * 36e5;
+  const rainy = (k: number): Hour => ({ t: hour + k * 36e5, temp: 10, road: 10, dew: 5, rain: k <= 1 ? 3 : 0, snow: 0, sun: 500, wind: 20, gust: 25, dir: 90, code: k <= 1 ? 61 : 0, vis: 9e4 });
+  const s = { from: 0, at: [0, r.dist], h: [0, 1].map(() => Array.from({ length: 38 }, (_, i) => rainy(i - 8))) };
+  assert.ok(forecast(r, s).every((w) => w.surface !== 'dry'));
+  assert.ok(forecast(r, s, Date.now() + 10 * 36e5).every((w) => w.surface === 'dry'));
+  const later = betterLater(r, s);
+  assert.ok(later && later >= 2 && later <= 10, `${later}`);
+});
+
+test('aerei: elicottero di soccorso riconosciuto, quote in metri, vecchi scartati', () => {
+  const c = toCraft({ hex: 'a', flight: 'PELIC1 ', t: 'A139', category: 'A7', alt_baro: 1000, gs: 100, track: 90, lat: 43.8, lon: 11.2 }, { lat: 43.8, lng: 11.21 })!;
+  assert.equal(c.kind, 'heli');
+  assert.equal(service(c), 'Elisoccorso');
+  assert.equal(Math.round(c.alt!), 305);
+  assert.equal(Math.round(c.kmh), 185);
+  assert.ok(c.far > 700 && c.far < 900);
+  assert.equal(toCraft({ hex: 'b', lat: 43, lon: 11, seen_pos: 120 }, c.at), null);
+  assert.equal(toCraft({ hex: 'c', lat: 43, lon: 11, alt_baro: 'ground' }, c.at)!.alt, null);
 });

@@ -5,7 +5,9 @@
 import json, os, re, struct, subprocess, sys, tempfile, time
 import numpy as np, onnxruntime as ort
 
-VOICES = {'sara': 35, 'nicola': 36}
+# un numero è una voce di Kokoro, una coppia è l'impasto a metà di due voci
+ALL = {'sara': 35, 'nicola': 36, 'luce': (35, 30), 'vera': (35, 28), 'otto': (36, 17), 'leo': (36, 26)}
+VOICES = {k: v for k, v in ALL.items() if k in os.environ.get('VOCI', ' '.join(ALL)).split()}
 TIE = {'a^ɪ': 'I', 'a^ʊ': 'W', 'd^z': 'ʣ', 'd^ʒ': 'ʤ', 'e^ɪ': 'A', 'o^ʊ': 'O', 'ə^ʊ': 'Q', 's^s': 'ss', 't^s': 'ʦ', 't^ʃ': 'ʧ', 'ɔ^ɪ': 'Y'}
 # parole che espeak accenta male
 FIX = {'immettiti': 'immˈettiti', 'pattuglia': 'patˈuʎʎa'}
@@ -17,6 +19,7 @@ for l in open(f'{model}/tokens.txt', encoding='utf8'):
     k, i = l.rstrip('\n').rsplit(' ', 1)
     tok[k or ' '] = int(i)
 style = np.fromfile(f'{model}/voices.bin', np.float32).reshape(-1, 510, 1, 256)
+STYLE = {k: style[v] if isinstance(v, int) else (style[v[0]] + style[v[1]]) / 2 for k, v in VOICES.items()}
 o = ort.SessionOptions()
 o.intra_op_num_threads = os.cpu_count()
 net = ort.InferenceSession(f'{model}/model.onnx', o, providers=['CPUExecutionProvider'])
@@ -51,7 +54,7 @@ def phonemes(lines):
 
 def speak(p, voice):
     ids = [tok[c] for c in p if c in tok][:508]
-    y = net.run(None, {'tokens': np.array([[0, *ids, 0]]), 'style': style[voice, len(ids)], 'speed': np.array([1.08], np.float32)})[0].ravel()
+    y = net.run(None, {'tokens': np.array([[0, *ids, 0]]), 'style': STYLE[voice][len(ids)], 'speed': np.array([1.08], np.float32)})[0].ravel()
     loud = np.flatnonzero(np.abs(y) > 0.012 * np.abs(y).max() + 1e-4)
     y = y[max(0, loud[0] - 360):loud[-1] + 1200]
     y[-900:] *= np.linspace(1, 0, 900)
@@ -111,7 +114,7 @@ for i in range(0, len(keys), 40):
         continue
     ph = dict(zip(names := list(dict.fromkeys(k for _, k, _ in todo)), phonemes(names)))
     for v, k, p in todo:
-        packs[p][0][k] = mp3(speak(ph[k], VOICES[v]))
+        packs[p][0][k] = mp3(speak(ph[k], v))
         packs[p][1] = True
         made += 1
     if (i // 40) % 10 == 0:

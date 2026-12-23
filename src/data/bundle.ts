@@ -9,8 +9,12 @@ const file = async <T>(name: string): Promise<T> => {
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return r.json() as Promise<T>;
 };
+const forget: (() => void)[] = [];
+/** Butta via ciò che è in memoria: alla prossima richiesta si rilegge dalla rete. */
+export const reloadData = () => forget.forEach((f) => f());
 function once<T>(f: () => Promise<T>): () => Promise<T> {
   let p: Promise<T> | null = null;
+  forget.push(() => (p = null));
   return () => (p ??= f().catch((e) => {
     p = null; // al prossimo giro si riprova
     throw e;
@@ -57,6 +61,7 @@ const evGrid = once(async () => {
 
 type FuelRow = [number, number, string, string, number, number, number, number, number];
 const cells = new Map<string, Promise<FuelRow[]>>();
+forget.push(() => cells.clear());
 export const fuelMeta = once(() => file<{ at: string; cells: string[] }>('fuel.json'));
 const COL = { benzina: 5, gasolio: 6, gpl: 7, metano: 8 } as const;
 
@@ -118,6 +123,8 @@ export async function typicalPrice(p: LL, s: Settings): Promise<number | null> {
 export interface Warning { level: 1 | 2 | 3; risk: string; zone: string }
 type WarnFile = { at: string; days: Record<string, [Warning['level'], string, string, number[]][]> };
 const loadWarnings = once(() => file<WarnFile>('allerte.json'));
+/** Zone in allerta in un giorno, per la mappa. */
+export const warnings = async (day: string) => (await loadWarnings()).days[day]?.map(([level, risk, zone, n]) => ({ level, risk, zone, ring: Array.from({ length: n.length / 2 }, (_, i) => ll(n[i * 2], n[i * 2 + 1])) })) ?? null;
 /** L'allerta più alta della Protezione Civile per oggi lungo il percorso. Se il bollettino non copre oggi, niente. */
 export async function warningOn(r: Route, day = new Date().toLocaleDateString('sv')): Promise<Warning | null> {
   const list = (await loadWarnings()).days[day] ?? [];

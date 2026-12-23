@@ -9,7 +9,7 @@ export class NetError extends Error {
 const until = new Map<string, number>();
 const nextSlot = new Map<string, number>();
 
-export interface Opt { signal?: AbortSignal; ms?: number; gap?: number; body?: string; type?: string }
+export interface Opt { signal?: AbortSignal; ms?: number; gap?: number; body?: string; type?: string; head?: Record<string, string> }
 
 export async function json<T>(url: string, o: Opt = {}): Promise<T> {
   const host = new URL(url, location.href).host;
@@ -26,7 +26,7 @@ export async function json<T>(url: string, o: Opt = {}): Promise<T> {
   t.addEventListener('abort', stop);
   o.signal?.addEventListener('abort', stop);
   try {
-    const r = await fetch(url, { signal: c.signal, ...(o.body ? { method: 'POST', body: o.body, headers: { 'Content-Type': o.type ?? 'application/json' } } : {}) });
+    const r = await fetch(url, { signal: c.signal, ...(o.head ? { headers: o.head } : {}), ...(o.body ? { method: 'POST', body: o.body, headers: { 'Content-Type': o.type ?? 'application/json' } } : {}) });
     if (r.status === 429 || r.status === 503 || r.status === 504) {
       until.set(host, Date.now() + Math.min(120, Number(r.headers.get('retry-after')) || 30) * 1000);
       throw new NetError('busy', `${host} è sovraccarico`);

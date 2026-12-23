@@ -1,8 +1,9 @@
 /** Lettore della voce registrata: carica gli archivi, li decodifica e mette i pezzi in fila. */
 import { bucket, openPack, split } from '../core/clips.ts';
 
-const VERSION = 2; // da aumentare quando si rincidono le voci
-export const NAMES = { sara: 'Sara', nicola: 'Nicola' } as const;
+const VERSION = 3; // da aumentare quando si rincidono le voci
+export const NAMES = { sara: 'Sara', luce: 'Luce', vera: 'Vera', nicola: 'Nicola', leo: 'Leo', otto: 'Otto' } as const;
+export const ABOUT: Record<keyof typeof NAMES, string> = { sara: 'donna, chiara', luce: 'donna, brillante', vera: 'donna, morbida', nicola: 'uomo, asciutto', leo: 'uomo, caldo', otto: 'uomo, profondo' };
 export type Who = keyof typeof NAMES;
 export const isWho = (v: string): v is Who => v in NAMES;
 

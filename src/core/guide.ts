@@ -8,8 +8,10 @@ import { angle, snap } from './geo.ts';
 import { effective, spanAt } from './limits.ts';
 import { brief, CAT, instruction, sayDist } from './format.ts';
 import { sun } from './sun.ts';
+import { SURFACE } from './road.ts';
+import type { Surface } from './road.ts';
 
-export interface Weather { along: number; at: number; temp: number; rain: number; wind: number; kind: 'thunder' | 'snow' | 'ice' | 'fog' | 'downpour' | 'rain' | 'wind' | null; cloudy: boolean }
+export interface Weather { along: number; at: number; temp: number; rain: number; wind: number; dir?: number; road?: number; surface?: Surface; cross?: number; side?: 'left' | 'right'; kind: 'thunder' | 'snow' | 'ice' | 'fog' | 'downpour' | 'rain' | 'wind' | null; cloudy: boolean }
 export const WX: Record<NonNullable<Weather['kind']>, string> = { thunder: 'Temporale', snow: 'Neve', ice: 'Rischio ghiaccio', fog: 'Nebbia', downpour: 'Pioggia forte', rain: 'Pioggia', wind: 'Vento forte' };
 
 export interface Tip { id: string; kind: 'curve' | 'limit' | 'sun' | 'weather' | 'break'; text: string; sub?: string; d?: number; strong: boolean; dir?: 'left' | 'right'; hairpin?: boolean }
@@ -259,6 +261,19 @@ export class Guide {
       const strong = w.kind !== 'rain' && w.kind !== 'wind';
       out.push({ id: `w${w.along}`, kind: 'weather', text: `${WX[w.kind]} ${d < 3000 ? 'in zona' : `tra ${Math.round(d / 1000)} km`}`, sub: `${Math.round(w.temp)}°`, strong });
       if (strong) this.once(`w${w.kind}`, `${WX[w.kind]} ${d < 3000 ? 'in zona' : `tra ${Math.round(d / 1000)} chilometri`}`, 6);
+    }
+    // l'asfalto davanti: si dice quando peggiora rispetto a dove sei
+    const bad = !w?.kind || w.kind === 'wind' ? this.weather.find((x) => x.surface && SURFACE[x.surface].grip <= 0.7 && x.along > along - 3000 && x.along - along < 15_000) : undefined;
+    if (bad?.surface) {
+      const d = Math.max(0, bad.along - along), f = SURFACE[bad.surface], strong = f.grip <= 0.5;
+      out.push({ id: `a${bad.along}`, kind: 'weather', text: `${cap1(f.say)} ${d < 3000 ? 'in zona' : `tra ${Math.round(d / 1000)} km`}`, sub: strong ? 'Tieni più distanza' : `${Math.round(bad.road ?? bad.temp)}° sulla strada`, strong });
+      this.once(`a${bad.surface}`, `${cap1(f.say)} ${d < 3000 ? 'in zona' : `tra ${Math.round(d / 1000)} chilometri`}`, 5);
+    }
+    const gust = this.weather.find((x) => (x.cross ?? 0) >= 50 && x.along > along - 3000 && x.along - along < 8000);
+    if (gust) {
+      const from = gust.side === 'left' ? 'sinistra' : 'destra';
+      out.push({ id: `g${gust.along}`, kind: 'weather', text: `Vento forte da ${from}`, sub: `raffiche di traverso a ${Math.round(gust.cross!)} km/h`, strong: gust.cross! >= 70 });
+      this.once(`g${from}${Math.floor(along / 40_000)}`, `Vento forte da ${from}`, 5);
     }
     const h = (fix.t - this.start) / 36e5;
     if (h >= 2) {

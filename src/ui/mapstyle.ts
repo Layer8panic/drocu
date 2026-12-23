@@ -46,12 +46,13 @@ export function mapStyle(night: boolean): StyleSpecification {
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenMapTiles, OpenFreeMap' } },
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenMapTiles, OpenFreeMap' }, dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, attribution: 'Terrain Tiles' } },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': c.bg } },
       { id: 'built', type: 'fill', ...src, 'source-layer': 'landuse', filter: cls('residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood'), paint: { 'fill-color': c.built } },
       { id: 'wood', type: 'fill', ...src, 'source-layer': 'landcover', filter: cls('wood', 'grass', 'farmland', 'wetland'), paint: { 'fill-color': c.wood, 'fill-opacity': ['match', ['get', 'class'], 'wood', 1, 0.45] as unknown as ExpressionSpecification } },
       { id: 'park', type: 'fill', ...src, 'source-layer': 'park', minzoom: 9, paint: { 'fill-color': c.park, 'fill-opacity': 0.5 } },
+      { id: 'hills', type: 'hillshade', source: 'dem', maxzoom: 15, paint: { 'hillshade-exaggeration': 0.28, 'hillshade-shadow-color': night ? '#000000' : '#5c6b62', 'hillshade-highlight-color': night ? '#2b3a3a' : '#ffffff' } },
       { id: 'water', type: 'fill', ...src, 'source-layer': 'water', filter: ['!=', ['get', 'brunnel'], 'tunnel'] as unknown as ExpressionSpecification, paint: { 'fill-color': c.water } },
       { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': c.water, 'line-width': w(9, 0.5, 14, 2, 18, 8) } },
       { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 4] as unknown as ExpressionSpecification, paint: { 'line-color': c.border, 'line-width': 1, 'line-dasharray': [3, 3], 'line-opacity': 0.6 } },
@@ -108,7 +109,7 @@ export function neonStyle(): StyleSpecification {
   const UP = e(['upcase', NAME]);
   return {
     version: 8,
-    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenMapTiles, OpenFreeMap' } },
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenMapTiles, OpenFreeMap' }, dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, attribution: 'Terrain Tiles' } },
     sky: { 'sky-color': '#0a0512', 'horizon-color': '#ff2f5f', 'fog-color': '#2a0a24', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.8, 'fog-ground-blend': 0.6 },
     light: { anchor: 'viewport', color: '#ffd9e4', intensity: 0.35 },
     layers: [
@@ -116,6 +117,8 @@ export function neonStyle(): StyleSpecification {
       { id: 'built', type: 'fill', ...src, 'source-layer': 'landuse', filter: cls('residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood'), paint: { 'fill-color': '#120a18' } },
       { id: 'wood', type: 'fill', ...src, 'source-layer': 'landcover', filter: cls('wood', 'grass', 'farmland', 'wetland'), paint: { 'fill-color': '#07131a', 'fill-opacity': 0.8 } },
       { id: 'park', type: 'fill', ...src, 'source-layer': 'park', minzoom: 9, paint: { 'fill-color': '#06202a', 'fill-opacity': 0.45 } },
+      { id: 'hills', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': e(['interpolate', ['linear'], ['zoom'], 6, 0.55, 14, 0.4, 17, 0.2]) as never, 'hillshade-shadow-color': '#020107', 'hillshade-highlight-color': '#5b1f6e', 'hillshade-accent-color': '#0f3a55', 'hillshade-illumination-direction': 315 } },
+      { id: 'grid', type: 'background', minzoom: 9, paint: { 'background-pattern': 'grid' } },
       { id: 'water', type: 'fill', ...src, 'source-layer': 'water', filter: e(['!=', ['get', 'brunnel'], 'tunnel']), paint: { 'fill-color': '#04283a' } },
       { id: 'shore', type: 'line', ...src, 'source-layer': 'water', filter: e(['!=', ['get', 'brunnel'], 'tunnel']), paint: { 'line-color': '#17a9c9', 'line-width': 1.2, 'line-opacity': 0.7 } },
       { id: 'river', type: 'line', ...src, 'source-layer': 'waterway', minzoom: 9, paint: { 'line-color': '#0c5870', 'line-width': w(9, 0.5, 14, 1.6, 18, 6) } },
@@ -125,7 +128,7 @@ export function neonStyle(): StyleSpecification {
       { id: 'plots', type: 'line', ...src, 'source-layer': 'building', minzoom: 14, paint: { 'line-color': '#ff2f5f', 'line-width': w(14, 0.4, 18, 1.8), 'line-opacity': 0.7 } },
       {
         id: 'houses', type: 'fill-extrusion', ...src, 'source-layer': 'building', minzoom: 14.5,
-        paint: { 'fill-extrusion-pattern': e(['step', h, 'holo-low', 18, 'holo-high']), 'fill-extrusion-height': e(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['*', h, 1.35]]), 'fill-extrusion-base': e(['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': 0.82 },
+        paint: { 'fill-extrusion-pattern': e(['step', h, 'holo-low', 14, 'holo-mid', 28, 'holo-high']), 'fill-extrusion-height': e(['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['*', h, 1.35]]), 'fill-extrusion-base': e(['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': 0.82 },
       },
       { id: 'river-name', type: 'symbol', ...src, 'source-layer': 'waterway', minzoom: 13, layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': 12, 'text-letter-spacing': 0.12 }, paint: txt('#3cc3df') },
       { id: 'road-name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 13, filter: cls('minor', 'service', 'tertiary', 'secondary', 'primary', 'trunk'), layout: { 'symbol-placement': 'line', 'text-field': UP, 'text-font': font, 'text-size': e(['interpolate', ['linear'], ['zoom'], 13, 11, 17, 15]), 'text-letter-spacing': 0.06, 'text-max-angle': 32, 'symbol-spacing': 340 }, paint: txt('#8df3ff') },

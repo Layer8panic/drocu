@@ -49,12 +49,16 @@ const has = typeof speechSynthesis !== 'undefined';
 /** Le voci "eloquence" sono quelle robotiche che Safari mette in cima all'elenco. */
 const robot = (v: SpeechSynthesisVoice) => /eloquence/i.test(v.voiceURI) || /^(eddy|flo|grandma|grandpa|nonn[ao]|reed|rocko|sandy|shelley)\b/i.test(v.name);
 const quality = (v: SpeechSynthesisVoice) => (robot(v) ? 3 : /premium/i.test(v.name + v.voiceURI) ? 0 : /enhanced|migliorat|natural/i.test(v.name + v.voiceURI) ? 1 : 2);
+const known = (s: SpeechSynthesisVoice[]) => s.filter((v, i) => !/alice/i.test(v.name + v.voiceURI) && s.findIndex((x) => x.voiceURI === v.voiceURI) === i);
 /** Voci italiane del telefono, le migliori davanti. Alice non c'è: chi usa Drocu non la vuole. */
 export function voices(): SpeechSynthesisVoice[] {
-  if (!has) return [];
-  const it = speechSynthesis.getVoices().filter((v) => /^it/i.test(v.lang) && !/alice/i.test(v.name + v.voiceURI));
-  return it.filter((v, i) => it.findIndex((x) => x.name === v.name) === i).sort((a, b) => quality(a) - quality(b) || a.name.localeCompare(b.name));
+  return has ? known(speechSynthesis.getVoices().filter((v) => /^it/i.test(v.lang))).sort((a, b) => quality(a) - quality(b) || a.name.localeCompare(b.name)) : [];
 }
+/** Tutte le altre: leggono l'italiano con il loro accento. */
+export function foreign(): SpeechSynthesisVoice[] {
+  return has ? known(speechSynthesis.getVoices().filter((v) => !/^it/i.test(v.lang))).sort((a, b) => a.lang.localeCompare(b.lang) || quality(a) - quality(b)) : [];
+}
+export const about = (v: SpeechSynthesisVoice) => (robot(v) ? 'sintetica' : ['alta qualità', 'migliorata', v.localService ? 'del telefono' : 'serve la rete'][quality(v)]);
 
 interface Item { text: string; p: number; at: number }
 let queue: Item[] = [];
@@ -124,10 +128,10 @@ function play(list: AudioBuffer[], done: () => void) {
 
 /** Riserva: una voce del telefono. Se c'è solo Alice si resta in silenzio, parlano schermo e suoni. */
 function phone(it: Item, done: () => void) {
-  const v = voices(), pick = v.find((x) => x.voiceURI === voice.uri) ?? v[0];
+  const v = voices(), pick = [...v, ...foreign()].find((x) => x.voiceURI === voice.uri) ?? v[0];
   if (!pick) return done();
   const u = new SpeechSynthesisUtterance(it.text);
-  u.lang = 'it-IT';
+  u.lang = pick.lang;
   u.rate = voice.rate;
   u.voice = pick;
   cut = () => {

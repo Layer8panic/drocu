@@ -5,6 +5,7 @@ import { curveName } from './curves.ts';
 import type { Curve } from './curves.ts';
 import { WX } from './guide.ts';
 import { sayPrice } from './refuel.ts';
+import { SURFACE } from './road.ts';
 
 export interface Part { key: string; name?: boolean; /** da dire solo se c'è anche il pezzo dopo */ needsNext?: boolean }
 
@@ -35,6 +36,8 @@ export function fixed(): Set<string> {
     add(n, `subito dopo ${n}`);
   }
   for (const w of Object.values(WX)) add(w, `${w} in zona`);
+  for (const s of Object.values(SURFACE)) add(s.say, `${s.say} in zona`);
+  add('vento forte da destra', 'vento forte da sinistra');
   for (const l of LEVEL.slice(1)) for (const r of ['temporali', 'frane e allagamenti', 'piena dei fiumi']) add(`allerta ${l} della protezione civile per ${r}`);
   for (const c of range(50, 260, 1)) add(sayPrice(c / 100));
   add('distributore più economico', 'tra 950 metri', 'rallenta', 'attenzione', 'novità sul percorso', 'entri in una zona a traffico limitato', 'inizia il tutor', 'sei nel tutor', 'fine del tutor', 'lunga', 'poi si stringe', 'curva stretta',

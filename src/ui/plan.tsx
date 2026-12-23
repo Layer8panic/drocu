@@ -10,6 +10,7 @@ import { fuelMeta, poisNear, poisOnRoute } from '../data/bundle.ts';
 import { warm } from '../data/italia.ts';
 import { favs, recents, search } from '../data/search.ts';
 import { weatherLine } from '../data/weather.ts';
+import { Strip } from './strip.tsx';
 import { tomtomKey } from '../data/traffic.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
@@ -32,7 +33,7 @@ export function Fill({ route }: { route?: boolean }) {
       </button>
     );
   };
-  return <>{row(f.best, route ? 'Pieno qui' : 'Pieno più conveniente')}{route && f.soon && row(f.soon, 'In riserva')}</>;
+  return row(f.best, route ? 'Pieno qui' : 'Pieno più conveniente');
 }
 
 /* ------------------------------ schermata iniziale ------------------------------ */
@@ -222,13 +223,16 @@ export function Plan({ onEdit, onStops, onPois }: { onEdit: (w: 'from' | 'to') =
               {S.planning.value && !list.length && <><div class="ghost" /><p class="mute">Calcolo la strada…</p></>}
               {list.map((r) => <RouteRow key={r.id} r={r} on={r.id === act?.id} fastest={fastest} />)}
               {S.more.value && list.length > 0 && <p class="mute">Cerco altre strade e i limiti veri…</p>}
-              {act && !act.foot && !demo && !S.more.value && act.delay === null && !tomtomKey(s) && <p class="mute">Tempi senza traffico: per averlo serve una chiave gratuita, la trovi spiegata nelle impostazioni.</p>}
-            </div>
-            {act && <div class="go">
+              {act && !act.foot && !demo && !S.more.value && act.delay === null && !tomtomKey(s) && <p class="mute">Tempi senza traffico: per averlo serve una chiave gratuita, la trovi spiegata nel menu, Dati e chiavi.</p>}
+              {act && <div class="info">
               {S.warning.value && <p class={`wx lv${S.warning.value.level}`}><Icon n="flag" size={18} />Allerta {LEVEL[S.warning.value.level]} per {S.warning.value.risk}, zona {S.warning.value.zone} (Protezione Civile)</p>}
-              {wx && <p class="wx"><Icon n="rain" size={18} />{wx}</p>}
+              {wx && <button class="wx" onClick={() => (S.maps.value = 'road')}><Icon n="road" size={18} /><span class="grow">{wx}</span><u>Mappa</u></button>}
+              <Strip />
               {!act.foot && !demo && <Fill route />}
               {ev !== null && <p class="wx"><Icon n="bolt" size={18} />{ev > 5 ? `Arrivi con circa il ${Math.round(ev)}% di batteria` : 'Con questa carica non ci arrivi: aggiungi una colonnina'}</p>}
+              </div>}
+            </div>
+            {act && <div class="go">
               <div class="btns">
                 {!act.foot && <button class="wide" onClick={onPois}><Icon n={s.vehicle === 'ev' ? 'bolt' : 'fuel'} />Soste</button>}
                 {demo ? <button class="cta" onClick={() => N.startSim()}>Guarda la prova</button> : <button class="cta" onClick={N.start}>Parti</button>}

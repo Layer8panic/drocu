@@ -9,11 +9,12 @@ import { local } from '../data/net.ts';
 import type { Place } from '../data/routing.ts';
 import type { Poi } from '../data/bundle.ts';
 import type { Gps } from './device.ts';
+import type { Craft } from '../data/sky.ts';
 
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: 'sara', rate: 1.05, loud: true, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: 'sara', rate: 1.05, loud: true, theme: 'auto', look: 'neon', northUp: false, view3d: true, planes: true, relief: false, keys: { tomtom: '', here: '', fly: '' },
 };
 
 function initial(): Settings {
@@ -23,7 +24,7 @@ function initial(): Settings {
   const o = local.get<{ apiKeys?: { tomtom?: string; here?: string }; profile?: Settings['vehicle']; newDriver?: boolean; rainLimits?: boolean; rallyMode?: boolean; muted?: boolean; voiceURI?: string; speedToleranceKmh?: number; routeGoal?: Settings['goal']; evBatteryKwh?: number }>('drocu.settings.v1', {});
   return {
     ...DEFAULTS, vehicle: o.profile ?? 'car', consumption: o.profile === 'ev' ? 17 : 6.2, newDriver: !!o.newDriver, rainLimits: o.rainLimits ?? true, rally: !!o.rallyMode, muted: !!o.muted, voice: 'sara',
-    tolerance: Math.min(15, o.speedToleranceKmh ?? 5), goal: o.routeGoal ?? 'fast', battery: o.evBatteryKwh ?? 60, keys: { tomtom: o.apiKeys?.tomtom ?? '', here: o.apiKeys?.here ?? '' },
+    tolerance: Math.min(15, o.speedToleranceKmh ?? 5), goal: o.routeGoal ?? 'fast', battery: o.evBatteryKwh ?? 60, keys: { tomtom: o.apiKeys?.tomtom ?? '', here: o.apiKeys?.here ?? '', fly: '' },
   };
 }
 
@@ -50,6 +51,10 @@ export const planning = signal(false);
 export const more = signal(false);
 export const problem = signal('');
 export const weather = signal<Weather[]>([]);
+/** ora di partenza scelta: 0 = adesso, altrimenti tra quante ore */
+export const departIn = signal(0);
+/** ore da aspettare per trovare la strada messa meglio, null se non serve */
+export const later = signal<number | null>(null);
 /** €/litro (o €/kg) di riferimento, null finché non si sa */
 export const price = signal<number | null>(null);
 
@@ -69,6 +74,22 @@ export const warning = signal<Warning | null>(null);
 
 /** dove conviene fare il pieno: sul percorso, o qui vicino se non c'è una meta */
 export const fill = signal<(Advice<Poi> & { near: Poi[] }) | null>(null);
+
+/** ultima volta che si sono cercati incidenti e code */
+export const liveAt = signal(0);
+
+/* ---- mappe dal vivo ---- */
+export type Layer = 'rain' | 'clouds' | 'temp' | 'wind' | 'road' | 'warn' | 'traffic' | 'sky';
+export interface Frame { t: number; /** fotogramma radar vero; assente = previsione */ radar?: string }
+export const maps = signal<Layer | null>(null);
+export const frames = signal<Frame[]>([]);
+export const frame = signal(0);
+export const mapsNote = signal('');
+
+/** aerei ed elicotteri vicini */
+export const craft = signal<Craft[]>([]);
+export const craftNote = signal('');
+export const plane = signal<string | null>(null);
 
 export const follow = signal(true);
 /** quale mappa sta girando, e perché se è quella di riserva */

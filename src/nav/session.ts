@@ -3,18 +3,19 @@ import { batch } from '@preact/signals';
 import type { Alert, Cat, Fix, LL, Route, RouteAlert } from '../core/types.ts';
 import { aheadFree, dedupe, matchWay, onRoute, TEMPORARY, Tutor, zonesOnRoute } from '../core/alerts.ts';
 import type { Match } from '../core/alerts.ts';
-import { dist, pointAt } from '../core/geo.ts';
+import { dist, pointAt, move } from '../core/geo.ts';
 import { effective, spanAt } from '../core/limits.ts';
 import { Guide } from '../core/guide.ts';
 import { best } from '../core/metrics.ts';
 import { CAT, LEVEL, sayDist } from '../core/format.ts';
 import { advise, sayPrice } from '../core/refuel.ts';
-import { warningOn, loadCameras, poisNear, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
+import { reloadData, warningOn, loadCameras, poisNear, loadZones, poisOnRoute, typicalPrice } from '../data/bundle.ts';
 import { loadClimb, loadSpans, plan, replan } from '../data/routing.ts';
 import type { Place } from '../data/routing.ts';
-import { hereKey, incidents, tomtomKey } from '../data/traffic.ts';
+import { boxes, hereKey, incidents, tomtomKey } from '../data/traffic.ts';
 import { HereWatch } from '../data/here.ts';
-import { weatherOn } from '../data/weather.ts';
+import { betterLater, forecast, series } from '../data/weather.ts';
+import type { Series } from '../data/weather.ts';
 import { waysAround, wayHere } from '../data/roads.ts';
 import { dismiss, report, reports, visible } from '../data/reports.ts';
 import { recents } from '../data/search.ts';
@@ -56,6 +57,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   audio();
   locator.wake();
+  void refreshData();
   if (S.driving.peek()) loud(S.settings.peek().loud && !S.settings.peek().muted);
 });
 
@@ -101,17 +103,51 @@ async function retrySpans() {
   await loadSpans(r, S.settings.peek(), job.signal).then((spans) => spans.some((x) => !x.guess) && patch(r.id, { spans, spansReal: true }), () => {});
 }
 
-async function refreshLive() {
+/** Cerca incidenti, code e lavori. `near`: solo i prossimi 35 km, da fare spesso; altrimenti tutto il percorso. */
+let looking = false;
+async function refreshLive(near = false) {
+  const r = S.active.peek(), s = S.settings.peek(), f = S.fix.peek();
+  if (looking || r?.foot || r?.engine === 'demo' || (!r && !f) || (!tomtomKey(s) && !hereKey(s))) return;
+  // senza destinazione si guarda un quadrato di ~16 km attorno a te
+  const line = r ?? { pts: [move(f!, 11_000, 225), move(f!, 11_000, 45)], cum: [0, 22_000], dist: 22_000 };
+  const from = r ? S.view.peek()?.along ?? 0 : 0;
+  looking = true;
+  try {
+    const found = await incidents(line, from, s, job.signal, near ? 1 : 6);
+    if ((S.active.peek()?.id ?? '') !== (r?.id ?? '')) return;
+    const b = boxes(line, from, near ? 1 : 6);
+    const seen = (a: Alert) => b.some((x) => a.at.lat >= x.s && a.at.lat <= x.n && a.at.lng >= x.w && a.at.lng <= x.e);
+    // dove si è appena guardato vale solo ciò che c'è adesso: gli incidenti risolti spariscono
+    live = [...found, ...live.filter((a) => !seen(a) && !found.some((x) => x.id === a.id))];
+    S.liveAt.value = Date.now();
+    if (r) patch(r.id, { alerts: await alertsFor(r) });
+  } catch {
+    /* senza rete: al prossimo chilometro */
+  } finally {
+    looking = false;
+  }
+}
+
+let lookedAt = 0, dataAt = Date.now();
+/** Ogni chilometro, in silenzio: prima il tratto davanti, e ogni tanto anche il resto. */
+function everyKm(m: number) {
+  if (Math.abs(m - lookedAt) < 1000) return;
+  lookedAt = m;
+  void refreshLive(true);
+}
+/** Rilegge autovelox, ZTL, prezzi e allerte pubblicati, e rifà gli avvisi del percorso. */
+export async function refreshData(force = false) {
+  if (!force && Date.now() - dataAt < 10 * 60_000) return;
+  dataAt = Date.now();
+  reloadData();
+  cams = null;
+  fillFor = '';
+  void adviseFill();
   const r = S.active.peek();
   if (!r || r.foot || r.engine === 'demo') return;
-  const s = S.settings.peek();
-  if (!tomtomKey(s) && !hereKey(s)) return;
-  try {
-    live = await incidents(r, S.view.peek()?.along ?? 0, s, job.signal);
-    patch(r.id, { alerts: await alertsFor(r) });
-  } catch {
-    /* al prossimo giro */
-  }
+  const alerts = await alertsFor(r);
+  if (alerts.length || !r.alerts.length) patch(r.id, { alerts });
+  warningOn(r).then((w) => S.activeId.peek() === r.id && (S.warning.value = w), () => {});
 }
 
 /* --------------------------- pianificazione --------------------------- */
@@ -128,6 +164,7 @@ export async function go(to: Place, o: { stops?: Place[]; from?: Place | null; f
     S.routes.value = [];
     S.activeId.value = '';
     S.weather.value = [];
+    S.departIn.value = 0;
     S.pois.value = [];
     S.pin.value = null;
     S.problem.value = '';
@@ -193,16 +230,37 @@ export function select(id: string) {
 
 // meteo e luoghi seguono il percorso scelto
 let wxFor = '';
+let wx: { id: string; s: Series } | null = null;
+function putWeather() {
+  const r = S.active.peek();
+  if (!r || wx?.id !== r.id) return;
+  S.weather.value = forecast(r, wx.s, Date.now() + (S.driving.peek() ? 0 : S.departIn.peek() * 36e5));
+  if (guide) guide.weather = S.weather.peek();
+}
+/** Previsione lungo il percorso, punto per punto e ora per ora: serve a sapere come sarà l'asfalto quando ci passi. */
+async function loadWeather(r: Route, from: number, signal?: AbortSignal) {
+  try {
+    const s = await series(r, from, signal);
+    if (S.activeId.peek() !== r.id) return;
+    wx = { id: r.id, s };
+    if (!S.driving.peek()) S.later.value = betterLater(r, s);
+    putWeather();
+  } catch {
+    /* niente meteo: il viaggio va avanti lo stesso */
+  }
+}
+S.departIn.subscribe(putWeather);
 S.activeId.subscribe((id) => {
   if (!id || id === wxFor) return;
   wxFor = id;
   S.weather.value = [];
   S.pois.value = [];
   S.warning.value = null;
+  S.later.value = null;
   const r = S.active.peek();
   if (!r || r.foot) return;
   if (r.engine !== 'demo') warningOn(r).then((w) => S.activeId.peek() === id && (S.warning.value = w), () => {});
-  weatherOn(r, 0, job.signal).then((w) => S.activeId.peek() === id && ((S.weather.value = w), guide && (guide.weather = w)), () => {});
+  void loadWeather(r, 0, job.signal);
   void refreshLive();
 });
 
@@ -291,6 +349,7 @@ export function start() {
   if (!r) return;
   touched = true;
   firstTouch();
+  S.departIn.value = 0;
   stats = { t0: Date.now(), max: 0, m: 0, last: null };
   begin(r);
   batch(() => {
@@ -304,13 +363,16 @@ export function start() {
   local.set('drocu2.resume', { trip: S.trip.peek(), t: Date.now() });
   const first = r.steps[0]?.road;
   say(r.foot ? 'Andiamo a piedi' : first ? `Partiamo da ${first}` : 'Partiamo', 5);
+  lookedAt = 0;
+  void refreshData(true);
+  void refreshLive();
   const w = S.warning.peek();
   if (w && w.level > 1) say(`Allerta ${LEVEL[w.level]} della Protezione Civile per ${w.risk}`, 6);
   const f = S.fix.peek();
   if (f) S.view.value = guide!.update(f);
-  timers.push(setInterval(coast, 1000), setInterval(() => (void refreshLive(), void retrySpans()), 60_000), setInterval(() => {
+  timers.push(setInterval(coast, 1000), setInterval(() => void retrySpans(), 60_000), setInterval(() => (void refreshLive(), void refreshData()), 5 * 60_000), setInterval(() => {
     const a = S.active.peek(), v = S.view.peek();
-    if (a && !a.foot) weatherOn(a, v?.along ?? 0).then((w) => ((S.weather.value = w), guide && (guide.weather = w)), () => {});
+    if (a && !a.foot) void loadWeather(a, v?.along ?? 0);
   }, 15 * 60_000));
 }
 
@@ -348,6 +410,7 @@ function step(f: Fix) {
   const was = S.view.peek()?.arrived;
   S.view.value = v;
   if (!v.off) tellFill(v.along, f.speed);
+  everyKm(v.along);
   if (v.arrived && !was && S.mode.peek() === 'drive' && !guide.route.foot) S.setParked({ at: { lat: f.lat, lng: f.lng }, t: Date.now(), label: S.trip.peek()?.to.title ?? '' });
   if (v.arrived && guide.route.foot) S.setParked(null);
 }
@@ -380,6 +443,7 @@ async function reroute(from: LL, heading: number | null) {
     batch(() => {
       S.trip.value = { ...t, stops };
       wxFor = r.id;
+      void series(r).then((x) => ((wx = { id: r.id, s: x }), putWeather()), () => {});
       S.routes.value = [r];
       S.activeId.value = r.id;
       begin(r);
@@ -479,6 +543,7 @@ let overAt = 0;
 function freeDrive(f: Fix) {
   if (prev) odo += dist(prev, f);
   prev = f;
+  if (S.free.peek()) everyKm(odo);
   const on = S.free.peek();
   if (f.speed > 2.8) stillFrom = 0;
   else stillFrom ||= f.t;
@@ -506,7 +571,7 @@ function freeDrive(f: Fix) {
     overAt = f.t;
     beep('over');
   }
-  const all = dedupe(visible([...reports(), ...(cams?.grid.near(f) ?? [])]));
+  const all = dedupe(visible([...reports(), ...(cams?.grid.near(f) ?? []), ...live]));
   const ahead = aheadFree(f, h, all, here_, ways);
 
   const far = Math.max(300, Math.min(1200, f.speed * 22 * s.lead));

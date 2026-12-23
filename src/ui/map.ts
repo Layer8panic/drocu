@@ -11,6 +11,7 @@ import * as S from '../nav/state.ts';
 import { reverse } from '../data/search.ts';
 import { tomtomKey } from '../data/traffic.ts';
 import { mapStyle, neonStyle } from './mapstyle.ts';
+import { attachLive } from './live.ts';
 import { inset } from './map-shared.ts';
 import type { MapHandle } from './map-shared.ts';
 import type { IconName } from './icons.tsx';
@@ -82,6 +83,12 @@ async function tag(icon: IconName, color: string, neon: boolean): Promise<Img> {
   return g.getImageData(0, 0, N, N);
 }
 
+/** Tocco sulla mappa: quattro angoli che si stringono sul punto, come un mirino, e un'onda. */
+function tapFx(map: gl.Map, p: LL) {
+  const m = new gl.Marker({ element: el('tapfx', '<i></i><b></b>') }).setLngLat(xy(p)).addTo(map);
+  setTimeout(() => m.remove(), 750);
+}
+
 export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHandle {
   const start = S.fix.peek();
   const map = new gl.Map({
@@ -118,14 +125,32 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   };
   map.on('style.load', () => {
     if (S.neon.peek()) {
-      for (const [n, a, b] of [['holo-low', '#1b0716', '#7a1238'], ['holo-high', '#220a20', '#ff2f5f']] as const) if (!map.hasImage(n)) map.addImage(n, paintImg(32, 32, (g) => {
-        g.fillStyle = a;
-        g.fillRect(0, 0, 32, 32);
-        g.fillStyle = b;
-        for (let y = 0; y < 32; y += 8) g.fillRect(0, y, 32, 2);
-        g.globalAlpha = 0.5;
-        g.fillRect(0, 0, 1, 32);
-      }));
+      // facciate con le finestre accese: più il palazzo è alto, più è illuminato. Il disegno è sempre lo stesso, non lampeggia
+      for (const [n, wall, lit, edge] of [['holo-low', '#150a18', 0.16, '#6d1638'], ['holo-mid', '#170b20', 0.32, '#c22650'], ['holo-high', '#120d26', 0.46, '#19c8f0']] as const) if (!map.hasImage(n)) map.addImage(n, paintImg(64, 64, (g) => {
+        g.fillStyle = wall;
+        g.fillRect(0, 0, 64, 64);
+        let r = n.length * 7919;
+        const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+        for (let y = 5; y < 64; y += 10) for (let x = 4; x < 64; x += 8) {
+          const on = rnd() < lit;
+          g.fillStyle = on ? ['#ffe95c', '#8df3ff', '#ff7a9c'][Math.floor(rnd() * 3)] : '#2a1430';
+          g.globalAlpha = on ? 0.55 + rnd() * 0.45 : 1;
+          g.fillRect(x, y, 4, 5);
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = edge;
+        g.fillRect(0, 0, 64, 2);
+        g.fillRect(0, 32, 64, 1);
+      }), { pixelRatio: 2 });
+      if (!map.hasImage('grid')) map.addImage('grid', paintImg(128, 128, (g) => {
+        g.fillStyle = '#19d3ff';
+        g.globalAlpha = 0.07;
+        g.fillRect(0, 0, 128, 1);
+        g.fillRect(0, 0, 1, 128);
+        g.globalAlpha = 0.28;
+        g.fillRect(0, 0, 7, 1);
+        g.fillRect(0, 0, 1, 7);
+      }), { pixelRatio: 2 });
       if (!map.hasImage('chevron')) map.addImage('chevron', paintImg(32, 32, (g) => {
         g.strokeStyle = '#0a0710';
         g.lineWidth = 5;
@@ -137,7 +162,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
       }), { pixelRatio: 2 });
     }
     for (const [n, f] of S.neon.peek() ? [['green', '#00583a'], ['blue', '#0b3f8f']] : [['green', '#00693e'], ['blue', '#0a4b9e']]) if (!map.hasImage(`shield-${n}`)) map.addImage(`shield-${n}`, shield(f), { pixelRatio: 2, stretchX: [[10, 22]], stretchY: [[10, 22]], content: [6, 6, 26, 26] });
-    for (const id of ['others', 'line', 'done']) map.addSource(id, { type: 'geojson', data: fc([]) });
+    for (const id of ['others', 'line', 'done', 'state']) map.addSource(id, { type: 'geojson', data: fc([]) });
     const night = S.night.peek();
     const under = 'river-name';
     const l = { 'line-cap': 'round', 'line-join': 'round' } as const;
@@ -153,13 +178,20 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     if (neon) map.addLayer({ id: 'line-glow', type: 'line', source: 'line', layout: l, paint: { 'line-color': '#fff200', 'line-width': wd(4.2), 'line-blur': wd(3.2), 'line-opacity': 0.42 } }, under);
     map.addLayer({ id: 'line-edge', type: 'line', source: 'line', layout: l, paint: { 'line-color': night ? '#1a1400' : '#4a3a00', 'line-width': wd(1.5) } }, under);
     map.addLayer({ id: 'line', type: 'line', source: 'line', layout: l, paint: { 'line-color': ['match', ['get', 'k'], 'jam', '#f0442f', 'work', '#ff8a1f', neon ? '#fff200' : '#ffc800'] as unknown as string, 'line-width': wd(1) } }, under);
+    map.addLayer({ id: 'state', type: 'line', source: 'state', layout: l, paint: { 'line-color': ['match', ['get', 's'], 'damp', '#3cbeff', 'wet', '#1f5bff', 'pool', '#a02cff', 'snow', '#ffffff', '#ff2f5f'] as unknown as string, 'line-width': wd(0.42) } }, under);
     if (neon) map.addLayer({ id: 'line-dir', type: 'symbol', source: 'line', minzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'icon-image': 'chevron', 'icon-size': 0.9, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } }, under);
     map.addLayer({ id: 'done', type: 'line', source: 'done', layout: l, paint: { 'line-color': night ? '#59635f' : '#9aa39f', 'line-width': wd(1.1) } }, under);
     ready = true;
+    relief();
     draw();
     void addPlaces();
   });
 
+  /** Montagne vere sotto la strada. Costa memoria, quindi si accende dalle impostazioni. */
+  function relief() {
+    if (!map.getSource('dem')) return;
+    map.setTerrain(S.settings.peek().relief && S.settings.peek().view3d ? { source: 'dem', exaggeration: 1.3 } : null);
+  }
   /* ---------- punti di interesse: targhette luminose, una tinta per genere ---------- */
   async function addPlaces() {
     const neon = S.neon.peek();
@@ -184,8 +216,9 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   }
   map.on('click', 'poi', (e) => {
     const f = e.features?.[0];
-    if (!f || S.driving.peek() || f.geometry.type !== 'Point') return;
+    if (!f || S.driving.peek() || S.maps.peek() || f.geometry.type !== 'Point') return;
     const [lng, lat] = f.geometry.coordinates;
+    tapFx(map, { lat, lng });
     const g = Object.values(PLACES).find((x) => x.of.includes(String(f.properties.class)));
     S.pin.value = { title: String(f.properties['name:it'] ?? f.properties.name ?? g?.name ?? 'Luogo'), sub: g?.name ?? '', at: { lat, lng } };
   });
@@ -197,6 +230,9 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     const r = S.active.peek(), all = S.routes.peek();
     src('others')?.setData(fc(S.driving.peek() ? [] : all.filter((x) => x !== r).map((x) => lineOf(x.pts.map(xy), { id: x.id }))));
     const parts: Feature[] = r ? [lineOf(r.pts.map(xy), { k: '' })] : [];
+    // il centro della linea dice com'è l'asfalto dove non è asciutto
+    const wx = S.weather.peek();
+    src('state')?.setData(fc(r ? wx.flatMap((w, i) => (w.surface && w.surface !== 'dry' ? lineOf(slice(r, i ? (wx[i - 1].along + w.along) / 2 : w.along, i < wx.length - 1 ? (w.along + wx[i + 1].along) / 2 : r.dist), { s: w.surface }) : [])) : []));
     for (const a of r?.alerts ?? []) {
       if (a.cat === 'congestion') parts.push(lineOf(slice(r!, a.along, Math.min(r!.dist, a.along + 600)), { k: 'jam' }));
       if (a.cat === 'roadwork') parts.push(lineOf(slice(r!, a.along, Math.min(r!.dist, a.along + 300)), { k: 'work' }));
@@ -207,7 +243,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   }
   map.on('click', 'others', (e) => {
     const id = e.features?.[0]?.properties?.id;
-    if (id) onPick(String(id));
+    if (id) (tapFx(map, { lat: e.lngLat.lat, lng: e.lngLat.lng }), onPick(String(id)));
   });
 
   /* ---------- segnalini ---------- */
@@ -215,24 +251,25 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   function syncMarks() {
     const want = new Map<string, () => gl.Marker>();
     const r = S.active.value, trip = S.trip.value, pin = S.pin.value, park = S.parked.value, driving = S.driving.value;
-    const list = r ? r.alerts : S.free.value?.ahead ?? [];
+    const live = !!S.maps.value; // nelle mappe dal vivo restano solo partenza, arrivo e auto
+    const list = live ? [] : r ? r.alerts : S.free.value?.ahead ?? [];
     for (const a of list.slice(0, 250)) want.set(`a${a.id}`, () => new gl.Marker({ element: el(`mk mk-${CAT[a.cat].tone}`, a.limit && a.cat === 'fixed_camera' ? `${catSvg(a.cat, 16)}<b>${a.limit}</b>` : catSvg(a.cat, 17), CAT[a.cat].name) }).setLngLat(xy(a.at)));
     // distributori consigliati: sul percorso il migliore, da fermo quelli attorno con il prezzo
     const fill = S.fill.value;
-    if (fill) for (const p of [fill.best, ...(fill.soon ? [fill.soon] : []), ...fill.near]) {
+    if (fill && !live) for (const p of [fill.best, ...(fill.soon ? [fill.soon] : []), ...fill.near]) {
       const top = p.id === fill.best.id, id = `f${top ? 1 : 0}${p.id}`;
       if (!want.has(id) && !(p.id === fill.best.id && !top)) want.set(id, () => {
         const d = el(`mk mk-price${top ? ' best' : ''}`, `${iconSvg('fuel', 15)}<b>${it(p.value, 3)}</b>`, `${p.title}, ${it(p.value, 3)} euro`);
-        d.addEventListener('click', (e) => (e.stopPropagation(), S.driving.peek() || (S.pin.value = { title: p.title, sub: `${it(p.value, 3)} €/l · ${p.sub}`, at: p.at })));
+        d.addEventListener('click', (e) => (e.stopPropagation(), S.driving.peek() || (tapFx(map, p.at), S.pin.value = { title: p.title, sub: `${it(p.value, 3)} €/l · ${p.sub}`, at: p.at })));
         return new gl.Marker({ element: d, anchor: 'bottom' }).setLngLat(xy(p.at));
       });
     }
-    for (const p of S.pois.value.slice(0, 120)) want.set(`p${p.id}`, () => new gl.Marker({ element: el(`mk mk-poi`, `${iconSvg(p.kind === 'fuel' ? 'fuel' : p.kind === 'ev' ? 'bolt' : 'rest', 15)}${p.kind === 'fuel' ? `<b>${it(p.value, 3)}</b>` : p.kind === 'ev' && p.value ? `<b>${p.value} kW</b>` : ''}`, p.title) }).setLngLat(xy(p.at)));
+    for (const p of live ? [] : S.pois.value.slice(0, 120)) want.set(`p${p.id}`, () => new gl.Marker({ element: el(`mk mk-poi`, `${iconSvg(p.kind === 'fuel' ? 'fuel' : p.kind === 'ev' ? 'bolt' : 'rest', 15)}${p.kind === 'fuel' ? `<b>${it(p.value, 3)}</b>` : p.kind === 'ev' && p.value ? `<b>${p.value} kW</b>` : ''}`, p.title) }).setLngLat(xy(p.at)));
     if (trip) {
-      want.set(`end${trip.to.at.lat}${trip.to.at.lng}`, () => new gl.Marker({ element: el('mk-end', iconSvg('flag', 20), 'Arrivo'), anchor: 'bottom' }).setLngLat(xy(trip.to.at)));
+      want.set(`end${trip.to.at.lat}${trip.to.at.lng}`, () => new gl.Marker({ element: el('spot', `<i class="mk-end">${iconSvg('flag', 20)}</i>`, 'Arrivo'), anchor: 'bottom' }).setLngLat(xy(trip.to.at)));
       trip.stops.forEach((s, i) => want.set(`st${i}${s.at.lat}`, () => new gl.Marker({ element: el('mk-stop', String(i + 1), `Tappa ${i + 1}`) }).setLngLat(xy(s.at))));
     }
-    if (pin) want.set(`pin${pin.at.lat}${pin.at.lng}`, () => new gl.Marker({ element: el('mk-end', iconSvg('pin', 20), 'Punto scelto'), anchor: 'bottom' }).setLngLat(xy(pin.at)));
+    if (pin) want.set(`pin${pin.at.lat}${pin.at.lng}`, () => new gl.Marker({ element: el('spot lock', `<i class="mk-end">${iconSvg('pin', 20)}</i>`, 'Punto scelto'), anchor: 'bottom' }).setLngLat(xy(pin.at)));
     if (park && !driving) want.set(`car${park.t}`, () => new gl.Marker({ element: el('mk mk-car', iconSvg('car', 18), 'La tua auto') }).setLngLat(xy(park.at)));
     for (const [k, m] of marks) if (!want.has(k)) (m.remove(), marks.delete(k));
     for (const [k, f] of want) if (!marks.has(k)) marks.set(k, f().addTo(map));
@@ -332,7 +369,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     effect(() => void (S.compassDeg.value, (idle = 0))),
     effect(() => void (S.follow.value, S.settings.value.northUp, S.settings.value.view3d, S.mode.value, (idle = 0))),
     effect(() => {
-      void (S.routes.value, S.active.value, S.driving.value);
+      void (S.routes.value, S.active.value, S.driving.value, S.weather.value);
       draw();
     }),
     effect(syncMarks),
@@ -365,6 +402,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     pose.cam = (map.getBearing() + 360) % 360;
     idle = 0;
   };
+  off.push(attachLive(map, recenter));
   // spostare, ruotare, inclinare, zoomare: comandano le dita. In guida dopo 12 secondi torna a seguirti
   let back = 0;
   const hands = (e: { originalEvent?: unknown }) => {
@@ -375,7 +413,7 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
   const letGo = (e: { originalEvent?: unknown }) => {
     if (!e.originalEvent) return;
     clearTimeout(back);
-    back = setTimeout(() => !S.follow.peek() && (S.driving.peek() || S.free.peek()) && recenter(), 12_000) as unknown as number;
+    back = setTimeout(() => !S.follow.peek() && !S.maps.peek() && (S.driving.peek() || S.free.peek()) && recenter(), 12_000) as unknown as number;
   };
   for (const ev of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'] as const) map.on(ev, hands);
   map.on('moveend', letGo);
@@ -384,7 +422,13 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     const on = S.settings.value.view3d;
     if (on === was3d) return;
     was3d = on;
+    if (S.maps.peek()) return;
     if (!S.follow.peek() || S.mode.peek() === 'plan') map.easeTo({ pitch: on ? 58 : 0, duration: 500 });
+  }));
+  let hills = S.settings.peek().relief;
+  off.push(effect(() => {
+    const r = S.settings.value.relief && S.settings.value.view3d;
+    if (r !== hills && ready) (hills = r), relief();
   }));
   let press = 0, pressAt: { x: number; y: number } | null = null;
   const cancel = () => clearTimeout(press);
@@ -394,8 +438,9 @@ export function createMap(box: HTMLElement, onPick: (id: string) => void): MapHa
     pressAt = { x: e.point.x, y: e.point.y };
     const at = { lat: e.lngLat.lat, lng: e.lngLat.lng };
     press = setTimeout(() => {
-      if (S.driving.peek()) return;
+      if (S.driving.peek() || S.maps.peek()) return;
       navigator.vibrate?.(15);
+      tapFx(map, at);
       S.pin.value = { title: 'Punto sulla mappa', sub: 'Cerco l’indirizzo…', at };
       void reverse(at).then((p) => S.pin.peek()?.at === at && (S.pin.value = p));
     }, 550) as unknown as number;

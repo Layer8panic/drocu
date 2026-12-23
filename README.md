@@ -13,8 +13,11 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 - Trova il distributore meno caro lungo la strada, con i prezzi comunicati al Ministero.
 - Funziona anche senza destinazione: basta muoversi.
 - Mappa in 3D: due dita per ruotarla e inclinarla. Lo zoom segue la velocità e si stringe alle svolte.
-- Copilota nelle curve (dalle impostazioni): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
-- Voce registrata, Sara o Nicola (Kokoro-82M, Apache-2.0): i pezzi fissi stanno nel repo, i nomi di strade e città li incide GitHub (`.github/workflows/italia.yml`).
+- Copilota nelle curve (dal menu): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
+- Mappe dal vivo: radar della pioggia e previsione, asfalto, temperatura, vento, nubi dal satellite, allerte, traffico, aerei. Un cursore scorre il tempo e, con un percorso scelto, segna dove sarai a quell'ora.
+- Stima come sarà l'asfalto nel punto e nell'ora in cui ci passi (acqua rimasta, gelo, neve, vento di traverso) e dice se conviene partire più tardi.
+- Aerei ed elicotteri vicini: modello, quota, compagnia, tratta, proprietario.
+- Sei voci registrate (Kokoro-82M, Apache-2.0) più tutte quelle del telefono, tranne Alice: i pezzi fissi stanno nel repo, i nomi di strade e città li incide GitHub (`.github/workflows/italia.yml`).
 - Consiglia sempre dove fare il pieno: prezzo, deviazione e tempo insieme. Lo mostra da fermo, scegliendo il percorso e in marcia.
 - Punti di interesse sulla mappa, toccabili per andarci.
 - Segue il percorso in galleria quando il GPS sparisce, e lo dice.
@@ -29,9 +32,12 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 | Percorsi, manovre, corsie, limiti, salite | Valhalla (FOSSGIS); OSRM di riserva | sul momento |
 | Limiti ovunque, vie, 4,6 milioni di civici, paesi | OpenStreetMap, estratto Geofabrik (`scripts/italia.py`) | ogni settimana, dentro l'app |
 | Meteo lungo la strada, temperatura dove sei | Open-Meteo; MET Norway di riserva | sul momento |
+| Radar; nubi | RainViewer; satellite EUMETSAT | ogni 10-15 minuti |
+| Rilievo del terreno | Terrain Tiles (AWS Open Data) | fisso |
+| Aerei; tratte e proprietari | FlyItalyADSB (CC BY-SA 4.0); adsbdb | ogni 15 secondi, con una chiave gratuita |
 | Altitudine | GPS dell'iPhone; quota del terreno da Valhalla negli altri casi | sul momento |
 | Allerte temporali, frane, piene | Protezione Civile, CC-BY 4.0 | due volte al giorno, dentro l'app |
-| Traffico, incidenti, lavori | TomTom o HERE | solo con una chiave gratuita, dalle impostazioni |
+| Traffico, incidenti, lavori | TomTom o HERE | ogni chilometro, con una chiave gratuita |
 
 Le fonti simulate della prima versione (Waze, Google, Coyote, Radarbot…) non ci sono più: quelle app non offrono dati a un sito, e un autovelox inventato è peggio di nessun autovelox. Gli avvisi di esempio esistono solo nella prova da fermo.
 

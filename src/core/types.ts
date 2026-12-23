@@ -121,6 +121,10 @@ export interface Settings {
   look: 'neon' | 'classic';
   northUp: boolean;
   view3d: boolean;
-  keys: { tomtom: string; here: string };
+  keys: { tomtom: string; here: string; fly: string };
+  /** aerei ed elicotteri vicini sulla mappa */
+  planes: boolean;
+  /** rilievo vero del terreno */
+  relief: boolean;
 }
 export type Goal = 'fast' | 'short' | 'eco' | 'easy' | 'safe' | 'smooth';

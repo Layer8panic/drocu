@@ -10,12 +10,14 @@ import * as N from '../nav/session.ts';
 import { Btn, HereChip } from './bits.tsx';
 import { Drive, FreeDrive, Hud, useMap } from './drive.tsx';
 import { AlongPois, Home, PinCard, Plan, Search } from './plan.tsx';
-import { Report, SettingsSheet, TripMenu } from './sheets.tsx';
+import { Report, TripMenu } from './sheets.tsx';
+import { Menu } from './menu.tsx';
+import { Maps, Overhead, PlaneCard } from './maps.tsx';
 import { inset } from './map-shared.ts';
 import type { MapHandle } from './map-shared.ts';
 
 type Finder = 'to' | 'from' | 'stop' | 'home' | 'work';
-type Panel = 'settings' | 'report' | 'menu' | 'pois' | 'hud' | null;
+type Panel = 'settings' | 'keys' | 'report' | 'menu' | 'pois' | 'hud' | null;
 const TITLE: Record<Finder, string> = { to: 'Dove andiamo?', from: 'Da dove parti?', stop: 'Aggiungi una tappa', home: 'Indirizzo di casa', work: 'Indirizzo del lavoro' };
 
 let handle: MapHandle | null = null;
@@ -61,7 +63,7 @@ export function App() {
   const [find, setFind] = useState<Finder | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const root = useRef<HTMLDivElement>(null);
-  const mode = S.mode.value, free = !!S.free.value;
+  const mode = S.mode.value, free = !!S.free.value, live = !!S.maps.value;
 
   useEffect(() => {
     N.locate();
@@ -100,7 +102,7 @@ export function App() {
     measure();
     const t = setInterval(measure, 400);
     return () => clearInterval(t);
-  }, [mode, free]);
+  }, [mode, free, live]);
 
   const setFav = (k: 'home' | 'work') => (setPanel(null), setFind(k));
   const pick = (p: Place | null) => {
@@ -119,15 +121,17 @@ export function App() {
   return (
     <div class={`app m-${mode}`} ref={root}>
       <MapBox />
-      {mode === 'home' && !free && <>
-        {mode === 'home' && <HereChip />}<div class="corner"><Btn n="gear" label="Impostazioni" onClick={() => setPanel('settings')} />{S.engine.value === '3D' && <button type="button" class="round flat" onClick={() => S.set({ view3d: !S.settings.value.view3d })} aria-label={S.settings.value.view3d ? 'Passa alla mappa piatta' : 'Passa alla mappa in 3D'}>{S.settings.value.view3d ? '2D' : '3D'}</button>}{(!S.follow.value || S.gps.value !== 'ok') && <Btn n="locate" label="Dove sono" onClick={() => (N.locate(), handle?.recenter())} />}</div>
-        {S.pin.value ? <PinCard /> : <Home open={() => setFind('to')} setFav={setFav} />}
+      {live && <Maps map={() => handle} onMenu={() => setPanel('keys')} />}
+      {!live && mode === 'home' && <Overhead />}
+      {!live && mode === 'home' && !free && <>
+        <HereChip /><div class="corner"><Btn n="menu" label="Menu" onClick={() => setPanel('settings')} />{S.engine.value === '3D' && <Btn n="layers" label="Mappe dal vivo" onClick={() => (S.maps.value = 'rain')} />}{S.engine.value === '3D' && <button type="button" class="round flat" onClick={() => S.set({ view3d: !S.settings.value.view3d })} aria-label={S.settings.value.view3d ? 'Passa alla mappa piatta' : 'Passa alla mappa in 3D'}>{S.settings.value.view3d ? '2D' : '3D'}</button>}{(!S.follow.value || S.gps.value !== 'ok') && <Btn n="locate" label="Dove sono" onClick={() => (N.locate(), handle?.recenter())} />}</div>
+        {S.plane.value ? <PlaneCard /> : S.pin.value ? <PinCard /> : <Home open={() => setFind('to')} setFav={setFav} />}
       </>}
-      {mode === 'home' && free && <><div class="corner low"><Btn n="gear" label="Impostazioni" onClick={() => setPanel('settings')} /></div><FreeDrive onReport={() => setPanel('report')} search={() => setFind('to')} /></>}
-      {mode === 'plan' && (S.pin.value ? <PinCard onStop={(p) => { const t = S.trip.peek()!; void N.go(t.to, { from: t.from, stops: [...t.stops, p] }); }} /> : <Plan onEdit={setFind} onStops={() => setFind('stop')} onPois={() => setPanel('pois')} />)}
-      {S.driving.value && <Drive onReport={() => setPanel('report')} onMenu={() => setPanel('menu')} />}
+      {!live && mode === 'home' && free && <><div class="corner low"><Btn n="menu" label="Menu" onClick={() => setPanel('settings')} /></div><FreeDrive onReport={() => setPanel('report')} search={() => setFind('to')} /></>}
+      {!live && mode === 'plan' && (S.pin.value ? <PinCard onStop={(p) => { const t = S.trip.peek()!; void N.go(t.to, { from: t.from, stops: [...t.stops, p] }); }} /> : <Plan onEdit={setFind} onStops={() => setFind('stop')} onPois={() => setPanel('pois')} />)}
+      {!live && S.driving.value && <Drive onReport={() => setPanel('report')} onMenu={() => setPanel('menu')} />}
 
-      {panel === 'settings' && <SettingsSheet onClose={() => setPanel(null)} setFav={setFav} />}
+      {(panel === 'settings' || panel === 'keys') && <Menu start={panel === 'keys' ? 'dati' : null} onClose={() => setPanel(null)} setFav={setFav} />}
       {panel === 'report' && <Report onClose={() => setPanel(null)} />}
       {panel === 'menu' && S.driving.value && <TripMenu onClose={() => setPanel(null)} onHud={() => setPanel('hud')} onPois={() => setPanel('pois')} onSettings={() => setPanel('settings')} />}
       {panel === 'pois' && <AlongPois onClose={() => setPanel(null)} />}

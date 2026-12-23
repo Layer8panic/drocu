@@ -10,6 +10,17 @@ addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => ![SHELL, DATA, TILES, HOME].includes(n)).map((n) => caches.delete(n)))).then(() => clients.claim()));
 });
 
+/** Prima la rete, così i dati sono quelli di oggi; se non risponde in 3 secondi, quelli già sul telefono. */
+async function latest(req, wait) {
+  const c = await caches.open(DATA), old = await c.match(req, { ignoreVary: true });
+  const net = fetch(req, { cache: 'no-cache' }).then(async (r) => {
+    if (r.ok) await c.put(req, r.clone()).catch(() => {});
+    return r;
+  });
+  if (!old) return net;
+  wait(net.catch(() => {}));
+  return Promise.race([net.then((r) => (r.ok ? r : old), () => old), new Promise((ok) => setTimeout(() => ok(old), 3000))]);
+}
 /** Subito quello che c'è, e intanto si aggiorna. */
 async function fresh(req, name, wait) {
   const c = await caches.open(name), old = await c.match(req, { ignoreVary: true });
@@ -55,9 +66,10 @@ addEventListener('fetch', (e) => {
   if (q.method !== 'GET') return;
   if (u.origin === location.origin && u.href.startsWith(registration.scope)) {
     if (/\/(voce|italia)\//.test(u.pathname)) return e.respondWith(keep(q));
-    if (u.pathname.includes('/data/')) return e.respondWith(fresh(q, DATA, (p) => e.waitUntil(p)));
-    return e.respondWith(caches.open(SHELL).then((c) => c.match(q.mode === 'navigate' ? './' : q, { ignoreSearch: true, ignoreVary: true })).then((r) => r ?? fetch(q)));
+    if (u.pathname.includes('/data/')) return e.respondWith(latest(q, (p) => e.waitUntil(p)));
+    return e.respondWith(caches.open(SHELL).then((c) => c.match(q.mode === 'navigate' && /(\/|index\.html)$/.test(u.pathname) ? './' : q, { ignoreSearch: true, ignoreVary: true })).then((r) => r ?? fetch(q)));
   }
+  if (u.pathname.startsWith('/elevation-tiles-prod/')) return e.respondWith(tile(q));
   if (u.host === 'tiles.openfreemap.org') {
     // l'indice delle tessere cambia ogni settimana, le tessere no
     return e.respondWith(/\.pbf$/.test(u.pathname) ? tile(q) : fresh(q, TILES, (p) => e.waitUntil(p)));

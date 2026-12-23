@@ -9,6 +9,7 @@ import * as N from '../nav/session.ts';
 import type { IconName } from './icons.tsx';
 import { Arrow, CatIcon, Icon, LaneArrow } from './icons.tsx';
 import { Btn, CatBadge, HereChip, Limit } from './bits.tsx';
+import { Overhead } from './maps.tsx';
 
 /** Verde in autostrada, blu fuori città, bianco in centro: come i cartelli che hai davanti. */
 export const signTone = (cls: RoadClass, ref = '') => (/^A\d/i.test(ref) || (cls === 'motorway' && !ref) ? 'green' : cls === 'urban' && !/^(SS|SP|SR|RA|SGC)/i.test(ref) ? 'white' : cls === 'motorway' ? 'green' : 'blue');
@@ -141,7 +142,7 @@ export function Drive({ onReport, onMenu }: { onReport: () => void; onMenu: () =
       {!foot && !v.off && <Ribbon v={v} />}
       <div class="bottom" data-inset="bottom">
         <div class="deck">
-          <div class="left"><HereChip />{!foot && <Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} />}</div>
+          <div class="left"><Overhead /><HereChip />{!foot && <Speed kmh={v.kmh} limit={v.limit} guess={v.guess} over={v.over} />}</div>
           <div class="stack">
             {!S.follow.value && <Btn n="locate" label="Torna alla tua posizione" onClick={() => map()?.recenter()} />}
             <Btn n={s.muted ? 'mute' : 'sound'} label={s.muted ? 'Riattiva la voce' : 'Silenzia'} tone={s.muted ? 'red' : undefined} onClick={() => S.set({ muted: !s.muted })} />
