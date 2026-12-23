@@ -175,7 +175,7 @@ header .round, .foot .round, .searchbar .round, .places .round, .tripbar .round,
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--e) * -1) 8px calc(var(--l) * -1); padding: 2px var(--e) 2px var(--l); flex: none; }
 .chips button { flex: none; min-height: 44px; padding: 0 15px; border-radius: 22px; background: var(--raise); font-weight: 600; }
 .chips [aria-checked='true'] { background: var(--ink); color: var(--panel); }
-.routes { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.routes { overflow: hidden auto; min-height: 0; overscroll-behavior: contain; }
 .route { display: block; width: 100%; padding: 12px 14px; border-radius: 14px; border: 2px solid transparent; }
 .route + .route { margin-top: 2px; }
 .route[aria-checked='true'] { border-color: var(--gold); background: var(--raise); }
@@ -320,7 +320,7 @@ details { margin: 4px 0 12px; } summary { min-height: 44px; display: flex; align
 
 /* ---- il viaggio ora per ora ---- */
 button.wx { width: 100%; min-height: 44px; margin-bottom: 0; } .wx u { color: var(--blue); font-weight: 600; text-underline-offset: 3px; }
-.strip .chips { margin-bottom: 6px; } .strip .chips button { min-height: 44px; padding: 0 12px; } .strip .tip-h:not([aria-checked='true']) { color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
+.strip .chips { margin: 0 0 6px; padding: 2px 0; } .s-none { --s: var(--line) !important; } .strip .chips button { min-height: 44px; padding: 0 12px; } .strip .tip-h:not([aria-checked='true']) { color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
 .strip ol { display: flex; margin-bottom: 10px; } .strip li { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 2px; text-align: center; --s: var(--ok); align-content: start; } .strip li small { font-size: 13px; } .strip li b { font: 700 17px/1 var(--sc); }
 .strip li > i { width: 100%; height: 6px; background: var(--s); margin-top: 3px; } .strip li > i { order: 8; } .strip em { order: 9; font: 600 12px/1.05 var(--sc); color: var(--mute); }
 .s-damp { --s: #3cbeff !important; } .s-wet { --s: #2f6bff !important; } .s-pool { --s: #a02cff !important; } .s-snow { --s: #dfe9f2 !important; } .s-ice { --s: #ff2f5f !important; } .s-ice em { color: var(--red) !important; }

@@ -69,7 +69,9 @@ export function forecast(r: Route, s: Series, depart = Date.now()): Weather[] {
     let k = h.findIndex((x) => x.t + 36e5 > eta);
     if (k < 0) k = h.length - 1;
     const x = h[k], { heading } = pointAt(r.pts, r.cum, along);
-    return { along, at: eta, temp: x.temp, rain: x.rain, wind: x.gust, dir: x.dir, road: x.road, surface: surface(h.slice(Math.max(0, k - 8), k + 1)), ...crosswind(x.gust, x.dir, heading), kind: kindOf(x.code, x.rain, x.temp, x.vis, x.gust), cloudy: x.code >= 3 };
+    // senza le ore passate (meteo di riserva) non si sa quanta acqua è rimasta: "asciutto" non si può dire
+    const road = surface(h.slice(Math.max(0, k - 8), k + 1)), sure = road !== 'dry' || h[0].t < Date.now() - 3 * 36e5;
+    return { along, at: eta, temp: x.temp, rain: x.rain, wind: x.gust, dir: x.dir, road: x.road, surface: sure ? road : undefined, ...crosswind(x.gust, x.dir, heading), kind: kindOf(x.code, x.rain, x.temp, x.vis, x.gust), cloudy: x.code >= 3 };
   });
 }
 
@@ -97,5 +99,5 @@ export function weatherLine(w: Weather[]): string {
   const side = w.find((x) => (x.cross ?? 0) >= 45);
   if (side) return `Vento laterale forte ${where(side)}`;
   const t = w.map((x) => Math.round(x.temp));
-  return `Strada asciutta, ${Math.min(...t) === Math.max(...t) ? `${t[0]}°` : `da ${Math.min(...t)}° a ${Math.max(...t)}°`}`;
+  return `${w.every((x) => x.surface) ? 'Strada asciutta' : 'Niente pioggia prevista'}, ${Math.min(...t) === Math.max(...t) ? `${t[0]}°` : `da ${Math.min(...t)}° a ${Math.max(...t)}°`}`;
 }

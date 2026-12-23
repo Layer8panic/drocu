@@ -17,8 +17,8 @@ export function Strip() {
     <div class="strip">
       <div class="chips" role="radiogroup" aria-label="Quando parti">{[...new Set([0, ...(later ? [later] : []), 1, 2, 3, 6, 9, 12])].map((h) => <button key={h} role="radio" aria-checked={late === h} class={h === later ? 'tip-h' : ''} onClick={() => (S.departIn.value = h)}>{h ? `${h === later ? 'Meglio ' : ''}alle ${at(h)}` : 'Parti ora'}</button>)}</div>
       <ol>{show.map((x) => {
-        const f = SURFACE[x.surface ?? 'dry'];
-        return <li key={x.along} class={`s-${x.surface ?? 'dry'}`} aria-label={`Alle ${clock(x.at)}, km ${Math.round(x.along / 1000)}: ${x.kind ? WX[x.kind] : 'niente di particolare'}, ${Math.round(x.temp)} gradi, ${f.say}${(x.cross ?? 0) >= 45 ? ', vento di traverso' : ''}`}><small>{clock(x.at)}</small><Icon n={ICON(x)} size={20} /><b>{Math.round(x.temp) || 0}°</b><i /><em>{f.name}</em></li>;
+        const f = x.surface && SURFACE[x.surface];
+        return <li key={x.along} class={`s-${x.surface ?? 'none'}`} aria-label={`Alle ${clock(x.at)}, km ${Math.round(x.along / 1000)}: ${x.kind ? WX[x.kind] : 'niente di particolare'}, ${Math.round(x.temp)} gradi, ${f ? f.say : 'asfalto non stimabile'}${(x.cross ?? 0) >= 45 ? ', vento di traverso' : ''}`}><small>{clock(x.at)}</small><Icon n={ICON(x)} size={20} /><b>{Math.round(x.temp) || 0}°</b><i /><em>{f ? f.name : '?'}</em></li>;
       })}</ol>
     </div>
   );
