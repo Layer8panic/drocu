@@ -1,8 +1,4 @@
 /** Voce e suoni. Su iPhone si sbloccano solo dopo un tocco. */
-import { polite } from '../core/polite.ts';
-import { chain } from './fx.ts';
-import * as speaker from './speaker.ts';
-
 let ctx: AudioContext | null = null;
 let spoke = false;
 
@@ -11,7 +7,7 @@ export function unlock() {
   try {
     ctx ??= new AudioContext();
     if (ctx.state !== 'running') void ctx.resume();
-    if (spoke) return;
+    if (!has || spoke) return;
     spoke = true;
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
@@ -43,7 +39,9 @@ export function beep(kind: Tone) {
 }
 
 const has = typeof speechSynthesis !== 'undefined';
-const quality = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name + v.voiceURI) ? 0 : /enhanced|migliorat|natural/i.test(v.name + v.voiceURI) ? 1 : 2);
+/** Le voci "eloquence" sono quelle robotiche che Safari mette in cima all'elenco. */
+const robot = (v: SpeechSynthesisVoice) => /eloquence/i.test(v.voiceURI) || /^(eddy|flo|grandma|grandpa|nonn[ao]|reed|rocko|sandy|shelley)\b/i.test(v.name);
+const quality = (v: SpeechSynthesisVoice) => (robot(v) ? 3 : /premium/i.test(v.name + v.voiceURI) ? 0 : /enhanced|migliorat|natural/i.test(v.name + v.voiceURI) ? 1 : 2);
 /** Voci italiane, le migliori davanti. */
 export function voices(): SpeechSynthesisVoice[] {
   if (!has) return [];
@@ -54,18 +52,17 @@ export function voices(): SpeechSynthesisVoice[] {
 interface Item { text: string; p: number; at: number }
 let queue: Item[] = [];
 let now: Item | null = null;
-/** `uri`: vuoto = la migliore che c'è, 'riccardo' = quella neurale, altrimenti una voce del telefono */
-export const voice = { uri: '', rate: 1, deep: 0.6, cabin: true, muted: false };
-const neural = () => !!ctx && speaker.state.peek() === 'ready' && (voice.uri === '' || voice.uri === 'riccardo');
+/** la frase in corso va tenuta da parte: Safari altrimenti la butta via a metà e resta muto */
+let talking: SpeechSynthesisUtterance | null = null;
+let cut: (() => void) | null = null;
+export const voice = { uri: '', rate: 1, muted: false };
 
 /** I messaggi vecchi scadono: una svolta detta in ritardo è peggio di una non detta. */
 const LIFE = 7000;
 
-let cut: (() => void) | null = null;
-
 export function say(text: string, p = 5) {
-  if ((!has && !neural()) || voice.muted) return;
-  queue.push({ text: voice.cabin ? polite(text) : text, p, at: Date.now() });
+  if (!has || voice.muted) return;
+  queue.push({ text, p, at: Date.now() });
   queue.sort((a, b) => b.p - a.p || a.at - b.at);
   queue = queue.slice(0, 3);
   if (now && p >= 9 && now.p < p - 1) cut?.();
@@ -78,58 +75,30 @@ function pump() {
   const it = queue.shift();
   if (!it) return;
   now = it;
-  const done = () => {
-    if (now !== it) return;
-    now = cut = null;
-    setTimeout(pump, 150);
-  };
-  if (!neural()) return phone(it, done);
-  // più lenta la riproduzione, più bassi tono e timbro; la frase si genera più svelta della stessa misura, così il ritmo resta giusto
-  const slow = 1 - voice.deep * 0.38;
-  cut = done;
-  void speaker.synth(it.text, slow / (voice.rate * 0.88)).then((pcm) => {
-    if (now !== it) return;
-    if (pcm) play(pcm, slow, done);
-    else phone(it, done);
-  });
-}
-
-function play(pcm: Float32Array, rate: number, done: () => void) {
-  const c = ctx!;
-  if (c.state !== 'running') void c.resume();
-  const b = c.createBuffer(1, pcm.length, speaker.RATE);
-  const top = pcm.reduce((m, x) => Math.max(m, Math.abs(x)), 0.05);
-  b.getChannelData(0).set(pcm.map((x) => (x / top) * 0.9));
-  const s = c.createBufferSource();
-  s.buffer = b;
-  s.playbackRate.value = rate;
-  chain(c, s, voice.cabin);
-  s.onended = done;
-  cut = () => {
-    s.stop();
-    done();
-  };
-  setTimeout(done, (b.duration / rate) * 1000 + 1500);
-  s.start();
-}
-
-function phone(it: Item, done: () => void) {
-  if (!has) return done();
   const u = new SpeechSynthesisUtterance(it.text);
   u.lang = 'it-IT';
   u.rate = voice.rate;
   const v = voices();
-  u.voice = v.find((x) => x.voiceURI === voice.uri) ?? v[0] ?? null;
+  // se l'elenco ha solo voci robotiche si lascia scegliere all'iPhone
+  u.voice = v.find((x) => x.voiceURI === voice.uri) ?? (v[0] && !robot(v[0]) ? v[0] : null);
+  const done = () => {
+    if (now !== it) return;
+    now = talking = cut = null;
+    setTimeout(pump, 150);
+  };
+  cut = () => {
+    speechSynthesis.cancel();
+    done(); // Safari non sempre avvisa che ha smesso
+  };
   u.onend = u.onerror = done;
-  cut = () => speechSynthesis.cancel();
   setTimeout(done, 2500 + it.text.length * 110); // Safari ogni tanto si dimentica di dire che ha finito
-  speechSynthesis.speak(u);
+  talking = u;
+  speechSynthesis.resume(); // dopo una telefonata o un cambio di app resta in pausa
+  speechSynthesis.speak(talking);
 }
 
 export function hush() {
   queue = [];
-  const c = cut;
-  now = cut = null;
-  c?.();
+  now = talking = cut = null;
   if (has) speechSynthesis.cancel();
 }

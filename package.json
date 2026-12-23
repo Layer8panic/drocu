@@ -15,9 +15,7 @@
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@preact/signals": "^2.12.0",
-    "espeak-ng": "^1.0.2",
     "maplibre-gl": "^6.23.1",
-    "onnxruntime-web": "^1.31.1",
     "preact": "^11.3.0"
   },
   "devDependencies": {

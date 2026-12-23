@@ -12,12 +12,12 @@ import type { Gps } from './device.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', manner: 'cabin', deep: 0.6, rate: 1.05, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1.05, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 
 function initial(): Settings {
   const v = local.get<Partial<Settings> | null>('drocu2.settings', null);
-  if (v) return { ...DEFAULTS, ...v, avoid: { ...DEFAULTS.avoid, ...v.avoid }, keys: { ...DEFAULTS.keys, ...v.keys } };
+  if (v) return { ...DEFAULTS, ...v, voice: v.voice === 'riccardo' ? '' : v.voice ?? '', avoid: { ...DEFAULTS.avoid, ...v.avoid }, keys: { ...DEFAULTS.keys, ...v.keys } };
   // prima apertura dopo la versione 1: si tengono chiavi e scelte
   const o = local.get<{ apiKeys?: { tomtom?: string; here?: string }; profile?: Settings['vehicle']; newDriver?: boolean; rainLimits?: boolean; rallyMode?: boolean; muted?: boolean; voiceURI?: string; speedToleranceKmh?: number; routeGoal?: Settings['goal']; evBatteryKwh?: number }>('drocu.settings.v1', {});
   return {

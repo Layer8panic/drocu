@@ -1,7 +1,7 @@
 // Prepara i dati statici che l'app si porta dietro (gira su GitHub Actions ogni notte).
 // Se una fonte non risponde si tiene l'ultima versione già pubblicata sul sito.
 import { execFileSync } from 'node:child_process';
-import { access, copyFile, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 const OUT = process.env.OUT ?? 'public/data';
@@ -220,18 +220,6 @@ export function warnings(geo) {
 }
 
 const JOBS = {
-  // voce italiana libera (Piper, archivio M-AILABS): non cambia, si scarica una volta e resta in cache
-  'voce/riccardo.json': async () => {
-    if (await has('voce/riccardo.json')) return 0;
-    const m = 'it_IT-riccardo-x_low', dir = await mkdtemp(`${tmpdir()}/voce-`);
-    await writeFile(`${dir}/v.tar.bz2`, Buffer.from(await (await get(`https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-${m}.tar.bz2`)).arrayBuffer()));
-    execFileSync('tar', ['xjf', `${dir}/v.tar.bz2`, '-C', dir]);
-    await mkdir(`${OUT}/voce`, { recursive: true });
-    await copyFile(`${dir}/vits-piper-${m}/${m}.onnx`, `${OUT}/voce/riccardo.onnx`);
-    const { phoneme_id_map } = JSON.parse(await readFile(`${dir}/vits-piper-${m}/${m}.onnx.json`, 'utf8'));
-    await rm(dir, { recursive: true, force: true });
-    return save('voce/riccardo.json', phoneme_id_map);
-  },
   // bollettino della Protezione Civile (CC-BY 4.0): esce ogni giorno verso le 15 e copre oggi e domani
   'allerte.json': async () => {
     const repo = 'pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica';
@@ -299,6 +287,7 @@ const has = (f) => access(`${OUT}/${f}`).then(() => true, () => false);
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   // I dati di ieri restano al loro posto finché quelli nuovi non sono arrivati, fonte per fonte.
+  await rm(`${OUT}/voce`, { recursive: true, force: true }); // voce scaricabile, tolta
   await mkdir(OUT, { recursive: true });
   const bad = [];
   for (const [name, job] of Object.entries(JOBS)) {

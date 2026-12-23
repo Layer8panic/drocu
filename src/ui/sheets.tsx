@@ -7,7 +7,6 @@ import { favs } from '../data/search.ts';
 import * as S from '../nav/state.ts';
 import * as N from '../nav/session.ts';
 import { hereKey, tomtomKey } from '../data/traffic.ts';
-import * as speaker from '../nav/speaker.ts';
 import { say, unlock, voices } from '../nav/voice.ts';
 import { Icon } from './icons.tsx';
 import { CatBadge, FUEL, Seg, Sheet, Slide, Switch } from './bits.tsx';
@@ -54,19 +53,6 @@ function save(name: string, text: string) {
 }
 const day = (d: string) => d.split('-').reverse().join('/');
 
-function VoiceCard() {
-  const st = speaker.state.value;
-  if (st === 'ready') return null;
-  if (st === 'load') return <p class="mute">Accendo la voce Riccardo…</p>;
-  if (st === 'down') return <div class="field" role="status"><span class="split"><b>Scarico la voce</b><output>{Math.round(speaker.progress.value * 100)}%</output></span><progress value={speaker.progress.value} /></div>;
-  return (
-    <>
-      <button class="wide" onClick={() => (unlock(), void speaker.download())}><Icon n="sound" />Scarica la voce Riccardo</button>
-      <p class="mute">{st === 'error' ? 'Non sono riuscito a scaricarla o ad accenderla. Riprova con il Wi-Fi. ' : ''}Maschile, profonda e calma. Circa {speaker.MB} MB, una volta sola: poi funziona anche senza rete.</p>
-    </>
-  );
-}
-
 export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav: (k: 'home' | 'work') => void }) {
   const s = S.settings.value, set = S.set;
   const [vs, setVs] = useState(voices);
@@ -108,13 +94,10 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
       <Switch label="Copilota nelle curve" hint="Te le dice prima: curva stretta a destra, scendi a 40" on={s.rally} set={(rally) => set({ rally })} />
 
       <h3>Voce</h3>
-      <VoiceCard />
-      <Seg label="Modo di parlare" value={s.manner} options={[['cabin', 'Autista di bordo'], ['plain', 'Normale']]} set={(manner) => set({ manner })} />
-      {(vs.length > 0 || speaker.state.value === 'ready') && <label class="field"><b>Quale voce</b><select value={s.voice} onChange={(e) => set({ voice: e.currentTarget.value })}><option value="">Scegli tu la migliore</option>{speaker.state.value === 'ready' && <option value="riccardo">Riccardo, profonda</option>}{vs.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label>}
-      {speaker.state.value === 'ready' && (s.voice === '' || s.voice === 'riccardo') && <Slide label="Quanto profonda" value={Math.round(s.deep * 100)} min={0} max={100} step={10} show={(v) => `${v}%`} set={(v) => set({ deep: v / 100 })} />}
+      {vs.length ? <label class="field"><b>Voce</b><select value={s.voice} onChange={(e) => set({ voice: e.currentTarget.value })}><option value="">Scegli tu la migliore</option>{vs.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label> : <p class="mute">Su questo dispositivo non trovo voci italiane.</p>}
       <Slide label="Velocità" value={s.rate} min={0.8} max={1.4} step={0.05} show={(v) => `${it(v, 2)}×`} set={(rate) => set({ rate })} />
       <button class="wide" onClick={() => (unlock(), say('Tra 400 metri tieni la destra, direzione Bologna', 9))}><Icon n="sound" />Fammi sentire</button>
-<p class="mute">Se non senti niente, controlla che l’iPhone non sia in silenzioso.</p>
+      <p class="mute">Se non senti niente: togli il silenzioso, alza il volume mentre parla e controlla il Bluetooth dell’auto.</p>
 
       <h3>Mappa</h3>
       <Seg label="Stile" value={s.look} options={[['neon', 'Neon'], ['classic', 'Classico']]} set={(look) => set({ look })} />

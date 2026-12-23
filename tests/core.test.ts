@@ -10,7 +10,6 @@ import { Guide, timeAt } from '../src/core/guide.ts';
 import { curveNote, findCurves } from '../src/core/curves.ts';
 import { cumulative } from '../src/core/geo.ts';
 import { driveZoom, speedZoom } from '../src/core/camera.ts';
-import { polite } from '../src/core/polite.ts';
 import { sun } from '../src/core/sun.ts';
 import { best, metrics } from '../src/core/metrics.ts';
 import { demoRoute } from '../src/data/demo.ts';
@@ -18,7 +17,7 @@ import { demoRoute } from '../src/data/demo.ts';
 const FI = { lat: 43.7731, lng: 11.2558 };
 const S: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast', avoid: { tolls: false, highways: false, ferries: false, ztl: true },
-  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', manner: 'plain', deep: 0, rate: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  newDriver: false, rainLimits: true, tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', rate: 1, theme: 'auto', look: 'classic', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 const alert = (x: Partial<Alert>): Alert => ({ id: 'a', cat: 'fixed_camera', at: FI, sources: ['osm'], updated: 0, ...x });
 
@@ -244,15 +243,4 @@ test('zoom: si allarga con la velocità, si stringe alle manovre, senza scatti',
   assert.equal(driveZoom(36, 5000), driveZoom(36, null));
   assert.ok(driveZoom(36, 150) >= 17.3);
   for (let d = 900; d > 0; d -= 5) assert.ok(Math.abs(driveZoom(30, d) - driveZoom(30, d - 5)) < 0.06);
-});
-
-test('autista di bordo: dà sempre del lei e non tocca le strade', () => {
-  assert.equal(polite('Tra 300 metri svolta a destra in Via Prendi Parti'), 'Tra 300 metri svolti a destra in Via Prendi Parti');
-  assert.equal(polite('Alla rotonda prendi la terza uscita, poi tieni la destra'), 'Alla rotonda prenda la terza uscita, poi tenga la destra');
-  assert.equal(polite('Curva stretta a destra, scendi a 40'), 'Curva stretta a destra, scenda a 40');
-  assert.equal(polite('Svolta a destra, poi sei arrivato'), 'Svolti a destra, poi siamo arrivati');
-  assert.match(polite('Partiamo da Via Roma', 9), /^Buongiorno, .* Partiamo da Via Roma\.$/);
-  const r = demoRoute();
-  const all = [...drive(r, () => 100, { ...S, rally: true }).said, ...drive(r, () => 150).said].map((x) => polite(x.text, 9));
-  for (const t of all) assert.doesNotMatch(t, /\b(tieni|prendi|scendi|rallenta|sei|stai|esci|prosegui|vai|entri|fai|svolta|continua|resta)\b/i, t);
 });
