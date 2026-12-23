@@ -6,7 +6,7 @@ import type { IconName } from './icons.tsx';
 import { CatIcon, Icon } from './icons.tsx';
 
 export function Btn({ n, label, onClick, tone, big }: { n: IconName; label: string; onClick: () => void; tone?: 'gold' | 'red' | 'plain'; big?: boolean }) {
-  return <button class={`round ${tone ?? ''} ${big ? 'big' : ''}`} onClick={onClick} aria-label={label}><Icon n={n} size={big ? 28 : 23} /></button>;
+  return <button type="button" class={`round ${tone ?? ''} ${big ? 'big' : ''}`} onClick={onClick} aria-label={label}><Icon n={n} size={big ? 28 : 23} /></button>;
 }
 
 /** Cartello tondo. Tratteggiato quando il limite è dedotto e non scritto in mappa. */

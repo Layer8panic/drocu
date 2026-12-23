@@ -22,21 +22,21 @@ export function coords(q: string): Place | null {
 
 const tidy = (list: Place[]) => list.filter((x, i) => list.findIndex((y) => (y.title === x.title && y.sub === x.sub) || dist(y.at, x.at) < 25) === i).slice(0, 8);
 
-/** Photon mentre scrivi; Nominatim solo se c'è un civico, perché lì è più preciso. */
+/** Photon mentre scrivi; Nominatim se c'è un civico, perché lì è più preciso, o come riserva. */
 export async function search(q: string, near: LL | null, signal: AbortSignal): Promise<Place[]> {
   const c = coords(q);
   if (c) return [c];
   const bias = near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lng.toFixed(3)}&zoom=11` : '';
   const photon = json<{ features: Feature[] }>(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10${bias}&bbox=5.8,35.2,19,47.6`, { signal, ms: 7000 }).then((r) => r.features.map(toPlace));
-  const civic = /[a-z]{3,}.*\b\d{1,4}\b/i.test(q)
-    ? json<{ lat: string; lon: string; name: string; address: Record<string, string> }[]>(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&accept-language=it&countrycodes=it,sm,va,ch,fr,at,si&q=${encodeURIComponent(q)}`, { signal, ms: 7000, gap: 1100 }).then((r) =>
+  const nominatim = () => json<{ lat: string; lon: string; name: string; address: Record<string, string> }[]>(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&accept-language=it&countrycodes=it,sm,va,ch,fr,at,si&q=${encodeURIComponent(q)}`, { signal, ms: 7000, gap: 1100 }).then((r) =>
         r.map<Place>((x) => {
           const a = x.address, street = [a.road, a.house_number].filter(Boolean).join(' ');
           return { title: a.house_number ? street : x.name || street || q, sub: [a.city ?? a.town ?? a.village, a.county].filter(Boolean).join(', '), at: { lat: +x.lat, lng: +x.lon } };
-        }))
-    : Promise.resolve([]);
-  const [p, n] = await Promise.allSettled([photon, civic]);
-  if (p.status === 'rejected' && (n.status === 'rejected' || !n.value.length)) throw p.reason;
+        }));
+  const civic = /[a-z]{3,}.*\b\d{1,4}\b/i.test(q);
+  // senza civico Nominatim entra solo se Photon non risponde
+  const [p, n] = await Promise.allSettled([photon, civic ? nominatim() : photon.then(() => [], nominatim)]);
+  if (p.status === 'rejected' && n.status === 'rejected') throw p.reason;
   return tidy([...(n.status === 'fulfilled' ? n.value : []), ...(p.status === 'fulfilled' ? p.value : [])]);
 }
 
