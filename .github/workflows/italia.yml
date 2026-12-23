@@ -25,7 +25,11 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install -q osmium shapely numpy
       - name: Scarica e sfoltisce OpenStreetMap
         run: |
-          curl -fsSL --retry 5 --retry-delay 30 -o italia.osm.pbf https://download.geofabrik.de/europe/italy-latest.osm.pbf
+          # il server degli estratti ogni tanto rifiuta: si insiste, poi si passa alla copia francese
+          for u in https://download.geofabrik.de/europe/italy-latest.osm.pbf https://download.openstreetmap.fr/extracts/europe/italy-latest.osm.pbf; do
+            curl -fsSL --connect-timeout 30 --retry 12 --retry-delay 45 --retry-all-errors -C - -o italia.osm.pbf "$u" && break || rm -f italia.osm.pbf
+          done
+          ls -la italia.osm.pbf
           osmium tags-filter italia.osm.pbf w/highway n/place=city,town,village,suburb,hamlet r/boundary=administrative nw/addr:housenumber -o f.osm.pbf
           rm italia.osm.pbf
           ls -la f.osm.pbf
