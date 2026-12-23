@@ -20,6 +20,7 @@ import { recents } from '../data/search.ts';
 import { demoRoute } from '../data/demo.ts';
 import { local, NetError } from '../data/net.ts';
 import { awake, compass, Locator } from './device.ts';
+import * as speaker from './speaker.ts';
 import { beep, hush, say, unlock, voice } from './voice.ts';
 import * as S from './state.ts';
 
@@ -37,6 +38,7 @@ const locator = new Locator(onFix, (g) => {
 S.settings.subscribe((s) => {
   voice.uri = s.voice;
   voice.rate = s.rate;
+  voice.deep = s.deep;
   if (s.muted && !voice.muted) hush();
   voice.muted = s.muted;
   guide?.configure(s);
@@ -46,6 +48,8 @@ const spot = new HereWatch((h) => (S.here.value = h));
 setInterval(spot.again, 60_000);
 S.fix.subscribe((f) => f && S.mode.peek() !== 'sim' && spot.update(f));
 S.view.subscribe((v) => v && S.mode.peek() === 'sim' && spot.update(v.fix));
+
+setTimeout(() => void speaker.wake(), 1500);
 
 export const locate = () => locator.start();
 let compassOn = false;

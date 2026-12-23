@@ -1,4 +1,6 @@
 /** Voce e suoni. Su iPhone si sbloccano solo dopo un tocco. */
+import * as speaker from './speaker.ts';
+
 let ctx: AudioContext | null = null;
 let spoke = false;
 
@@ -50,17 +52,21 @@ export function voices(): SpeechSynthesisVoice[] {
 interface Item { text: string; p: number; at: number }
 let queue: Item[] = [];
 let now: Item | null = null;
-export const voice = { uri: '', rate: 1, muted: false };
+/** `uri`: vuoto = la migliore che c'è, 'riccardo' = quella neurale, altrimenti una voce del telefono */
+export const voice = { uri: '', rate: 1, deep: 0.6, muted: false };
+const neural = () => !!ctx && speaker.state.peek() === 'ready' && (voice.uri === '' || voice.uri === 'riccardo');
 
 /** I messaggi vecchi scadono: una svolta detta in ritardo è peggio di una non detta. */
 const LIFE = 7000;
 
+let cut: (() => void) | null = null;
+
 export function say(text: string, p = 5) {
-  if (!has || voice.muted) return;
+  if ((!has && !neural()) || voice.muted) return;
   queue.push({ text, p, at: Date.now() });
   queue.sort((a, b) => b.p - a.p || a.at - b.at);
   queue = queue.slice(0, 3);
-  if (now && p >= 9 && now.p < p - 1) speechSynthesis.cancel();
+  if (now && p >= 9 && now.p < p - 1) cut?.();
   pump();
 }
 
@@ -70,23 +76,70 @@ function pump() {
   const it = queue.shift();
   if (!it) return;
   now = it;
+  const done = () => {
+    if (now !== it) return;
+    now = cut = null;
+    setTimeout(pump, 150);
+  };
+  if (!neural()) return phone(it, done);
+  // più lenta la riproduzione, più bassi tono e timbro; la frase si genera più svelta della stessa misura, così il ritmo resta giusto
+  const slow = 1 - voice.deep * 0.38;
+  cut = done;
+  void speaker.synth(it.text, slow / (voice.rate * 0.88)).then((pcm) => {
+    if (now !== it) return;
+    if (pcm) play(pcm, slow, done);
+    else phone(it, done);
+  });
+}
+
+function play(pcm: Float32Array, rate: number, done: () => void) {
+  const c = ctx!;
+  if (c.state !== 'running') void c.resume();
+  const b = c.createBuffer(1, pcm.length, speaker.RATE);
+  const top = pcm.reduce((m, x) => Math.max(m, Math.abs(x)), 0.05);
+  b.getChannelData(0).set(pcm.map((x) => (x / top) * 0.9));
+  const s = c.createBufferSource();
+  s.buffer = b;
+  s.playbackRate.value = rate;
+  // corpo nei bassi, chiarezza a 3 kHz per farsi capire sopra il rumore dell'auto
+  const eq = ([['highpass', 65, 0], ['lowshelf', 170, 4], ['peaking', 3000, 4]] as const).map(([type, f, g]) => {
+    const n = c.createBiquadFilter();
+    n.type = type;
+    n.frequency.value = f;
+    n.gain.value = g;
+    return n;
+  });
+  const k = c.createDynamicsCompressor();
+  k.threshold.value = -20;
+  k.ratio.value = 4;
+  let end: AudioNode = s;
+  for (const n of [...eq, k, c.destination]) end = end.connect(n);
+  s.onended = done;
+  cut = () => {
+    s.stop();
+    done();
+  };
+  setTimeout(done, (b.duration / rate) * 1000 + 1500);
+  s.start();
+}
+
+function phone(it: Item, done: () => void) {
+  if (!has) return done();
   const u = new SpeechSynthesisUtterance(it.text);
   u.lang = 'it-IT';
   u.rate = voice.rate;
   const v = voices();
   u.voice = v.find((x) => x.voiceURI === voice.uri) ?? v[0] ?? null;
-  const done = () => {
-    if (now !== it) return;
-    now = null;
-    setTimeout(pump, 150);
-  };
   u.onend = u.onerror = done;
+  cut = () => speechSynthesis.cancel();
   setTimeout(done, 2500 + it.text.length * 110); // Safari ogni tanto si dimentica di dire che ha finito
   speechSynthesis.speak(u);
 }
 
 export function hush() {
   queue = [];
-  now = null;
+  const c = cut;
+  now = cut = null;
+  c?.();
   if (has) speechSynthesis.cancel();
 }

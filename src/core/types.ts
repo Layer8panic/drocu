@@ -114,6 +114,8 @@ export interface Settings {
   rally: boolean;
   muted: boolean;
   voice: string;
+  /** quanto è bassa la voce Riccardo: 0 naturale, 1 il massimo */
+  deep: number;
   rate: number;
   theme: 'auto' | 'day' | 'night';
   look: 'neon' | 'classic';

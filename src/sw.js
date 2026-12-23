@@ -7,7 +7,7 @@ addEventListener('install', (e) => {
 });
 addEventListener('activate', (e) => {
   // via anche le cache della prima versione (workbox, map-tiles)
-  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => ![SHELL, DATA, TILES].includes(n)).map((n) => caches.delete(n)))).then(() => clients.claim()));
+  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => ![SHELL, DATA, TILES, 'drocu-voce'].includes(n)).map((n) => caches.delete(n)))).then(() => clients.claim()));
 });
 
 /** Subito quello che c'è, e intanto si aggiorna. */
@@ -42,6 +42,8 @@ addEventListener('fetch', (e) => {
   const { request: q } = e, u = new URL(q.url);
   if (q.method !== 'GET') return;
   if (u.origin === location.origin && u.href.startsWith(registration.scope)) {
+    // la voce la conserva l'app: 55 MB non si riscaricano a ogni apertura
+    if (u.pathname.includes('/data/voce/') || u.pathname.endsWith('.wasm')) return;
     if (u.pathname.includes('/data/')) return e.respondWith(fresh(q, DATA, (p) => e.waitUntil(p)));
     return e.respondWith(caches.open(SHELL).then((c) => c.match(q.mode === 'navigate' ? './' : q, { ignoreSearch: true, ignoreVary: true })).then((r) => r ?? fetch(q)));
   }

@@ -9,7 +9,7 @@ function offline(): Plugin {
     closeBundle() {
       const files = (readdirSync('dist', { recursive: true, withFileTypes: true }))
         .filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`.replace(/^dist\//, '').replaceAll('\\', '/'))
-        .filter((f) => !/^(data\/|sw\.js|404\.html)|\.woff$|\.map$/.test(f)).sort();
+        .filter((f) => !/^(data\/|sw\.js|404\.html)|\.woff$|\.map$|\.wasm$/.test(f)).sort();
       const h = createHash('sha1');
       for (const f of files) h.update(f).update(readFileSync(`dist/${f}`));
       writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 10)).replace('[/*FILES*/]', JSON.stringify(files)));
@@ -17,4 +17,4 @@ function offline(): Plugin {
   };
 }
 
-export default defineConfig({ base: './', plugins: [offline()], build: { target: 'es2022', chunkSizeWarningLimit: 1400 } });
+export default defineConfig({ base: './', plugins: [offline()], worker: { format: 'es' }, build: { target: 'es2022', chunkSizeWarningLimit: 1400 } });
