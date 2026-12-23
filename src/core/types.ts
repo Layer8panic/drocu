@@ -114,6 +114,8 @@ export interface Settings {
   rally: boolean;
   muted: boolean;
   voice: string;
+  /** 'cabin' = autista di bordo: dà del lei e ha un timbro sintetico */
+  manner: 'plain' | 'cabin';
   /** quanto è bassa la voce Riccardo: 0 naturale, 1 il massimo */
   deep: number;
   rate: number;

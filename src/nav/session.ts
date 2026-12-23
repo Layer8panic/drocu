@@ -39,6 +39,7 @@ S.settings.subscribe((s) => {
   voice.uri = s.voice;
   voice.rate = s.rate;
   voice.deep = s.deep;
+  voice.cabin = s.manner === 'cabin';
   if (s.muted && !voice.muted) hush();
   voice.muted = s.muted;
   guide?.configure(s);

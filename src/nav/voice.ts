@@ -1,4 +1,6 @@
 /** Voce e suoni. Su iPhone si sbloccano solo dopo un tocco. */
+import { polite } from '../core/polite.ts';
+import { chain } from './fx.ts';
 import * as speaker from './speaker.ts';
 
 let ctx: AudioContext | null = null;
@@ -53,7 +55,7 @@ interface Item { text: string; p: number; at: number }
 let queue: Item[] = [];
 let now: Item | null = null;
 /** `uri`: vuoto = la migliore che c'è, 'riccardo' = quella neurale, altrimenti una voce del telefono */
-export const voice = { uri: '', rate: 1, deep: 0.6, muted: false };
+export const voice = { uri: '', rate: 1, deep: 0.6, cabin: true, muted: false };
 const neural = () => !!ctx && speaker.state.peek() === 'ready' && (voice.uri === '' || voice.uri === 'riccardo');
 
 /** I messaggi vecchi scadono: una svolta detta in ritardo è peggio di una non detta. */
@@ -63,7 +65,7 @@ let cut: (() => void) | null = null;
 
 export function say(text: string, p = 5) {
   if ((!has && !neural()) || voice.muted) return;
-  queue.push({ text, p, at: Date.now() });
+  queue.push({ text: voice.cabin ? polite(text) : text, p, at: Date.now() });
   queue.sort((a, b) => b.p - a.p || a.at - b.at);
   queue = queue.slice(0, 3);
   if (now && p >= 9 && now.p < p - 1) cut?.();
@@ -101,19 +103,7 @@ function play(pcm: Float32Array, rate: number, done: () => void) {
   const s = c.createBufferSource();
   s.buffer = b;
   s.playbackRate.value = rate;
-  // corpo nei bassi, chiarezza a 3 kHz per farsi capire sopra il rumore dell'auto
-  const eq = ([['highpass', 65, 0], ['lowshelf', 170, 4], ['peaking', 3000, 4]] as const).map(([type, f, g]) => {
-    const n = c.createBiquadFilter();
-    n.type = type;
-    n.frequency.value = f;
-    n.gain.value = g;
-    return n;
-  });
-  const k = c.createDynamicsCompressor();
-  k.threshold.value = -20;
-  k.ratio.value = 4;
-  let end: AudioNode = s;
-  for (const n of [...eq, k, c.destination]) end = end.connect(n);
+  chain(c, s, voice.cabin);
   s.onended = done;
   cut = () => {
     s.stop();

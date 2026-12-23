@@ -12,7 +12,7 @@ import type { Gps } from './device.ts';
 export const DEFAULTS: Settings = {
   vehicle: 'car', fuel: 'benzina', consumption: 6.2, battery: 60, charge: 90, goal: 'fast',
   avoid: { tolls: false, highways: false, ferries: false, ztl: true }, newDriver: false, rainLimits: true,
-  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', deep: 0.6, rate: 1.05, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
+  tolerance: 5, overspeedBeep: true, lead: 1, rally: false, muted: false, voice: '', manner: 'cabin', deep: 0.6, rate: 1.05, theme: 'auto', look: 'neon', northUp: false, view3d: true, keys: { tomtom: '', here: '' },
 };
 
 function initial(): Settings {

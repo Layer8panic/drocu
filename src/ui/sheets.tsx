@@ -109,6 +109,7 @@ export function SettingsSheet({ onClose, setFav }: { onClose: () => void; setFav
 
       <h3>Voce</h3>
       <VoiceCard />
+      <Seg label="Modo di parlare" value={s.manner} options={[['cabin', 'Autista di bordo'], ['plain', 'Normale']]} set={(manner) => set({ manner })} />
       {(vs.length > 0 || speaker.state.value === 'ready') && <label class="field"><b>Quale voce</b><select value={s.voice} onChange={(e) => set({ voice: e.currentTarget.value })}><option value="">Scegli tu la migliore</option>{speaker.state.value === 'ready' && <option value="riccardo">Riccardo, profonda</option>}{vs.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select></label>}
       {speaker.state.value === 'ready' && (s.voice === '' || s.voice === 'riccardo') && <Slide label="Quanto profonda" value={Math.round(s.deep * 100)} min={0} max={100} step={10} show={(v) => `${v}%`} set={(v) => set({ deep: v / 100 })} />}
       <Slide label="Velocità" value={s.rate} min={0.8} max={1.4} step={0.05} show={(v) => `${it(v, 2)}×`} set={(rate) => set({ rate })} />

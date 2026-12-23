@@ -15,6 +15,7 @@ Navigatore italiano che gira nel browser, senza account e senza server propri.
 - Mappa in 3D: due dita per ruotarla e inclinarla. Lo zoom segue la velocità e si stringe alle svolte.
 - Copilota nelle curve (dalle impostazioni): "Curva stretta a destra, scendi a 40", con l'anticipo che serve per frenare.
 - Voce Riccardo: maschile e profonda, si scarica dalle impostazioni (55 MB) e gira sul telefono, anche senza rete.
+- Autista di bordo: dà del lei e ha un timbro sintetico leggero. Si può tornare al modo normale.
 - Segue il percorso in galleria quando il GPS sparisce, e lo dice.
 - Colori dei cartelli veri: verde in autostrada, blu fuori città, bianco in centro.
 
